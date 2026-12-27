@@ -24,9 +24,9 @@ enum {
 enum {
     GRID_LEFT = 96,
     GRID_WIDTH = 692,
-    GRID_LEFT_WIDTH = 352,
-    GRID_RIGHT = 460,
-    GRID_RIGHT_WIDTH = 328,
+    GRID_LEFT_WIDTH = 340,
+    GRID_RIGHT = 448,
+    GRID_RIGHT_WIDTH = 340,
     GRID_TOP = 12,
     GRID_HEAD = 64,
     GRID_BODY = 88,
@@ -40,6 +40,7 @@ enum {
  * filament, never pass through here. Files without any of those define
  * LOOK_FIXED_COLORS, so that colors chosen at run time count as fixed too. */
 lv_color_t look_color(uint32_t original);
+bool look_open(void);
 #ifdef LOOK_FIXED_COLORS
 #define lv_color_hex(value) look_color(value)
 #else

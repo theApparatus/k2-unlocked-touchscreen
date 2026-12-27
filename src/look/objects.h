@@ -38,7 +38,7 @@ static struct {
     lv_obj_t *list;
 } skip;
 
-enum { PLATE = 352, CONFIRM_MS = 5000, STRIPES = 10 };
+enum { PLATE = 340, CONFIRM_MS = 5000, STRIPES = 10 };
 
 static bool listed(const cJSON *names, const char *name) {
     const cJSON *entry;
@@ -210,7 +210,7 @@ static Plate *plate_create(const Part *parts, int count) {
     Plate *plate = calloc(1, sizeof(Plate) + count * sizeof(Shape));
     if (!plate || right < left)
         return plate;
-    const double width = PLATE - 40, height = PLATE - 74;
+    const double width = PLATE - 40, height = 278;
     double scale = fmin(5, fmin(width / fmax(right - left, 1), height / fmax(back - front, 1)));
     double x0 = PLATE / 2. - (left + right) / 2 * scale;
     double y0 = 24 + height / 2 + (front + back) / 2 * scale;
@@ -418,7 +418,7 @@ static void plate_tap(lv_event_t *event) {
 }
 
 static void skip_plate(const Part *parts, int count, bool choose) {
-    lv_obj_t *card = look_card(GRID_LEFT, GRID_TOP, PLATE, PLATE);
+    lv_obj_t *card = look_card(GRID_LEFT, GRID_TOP, PLATE, 352);
     Plate *plate = plate_create(parts, count);
     lv_obj_add_event_cb(card, plate_draw, LV_EVENT_DRAW_MAIN_END, plate);
     lv_obj_add_event_cb(card, plate_free, LV_EVENT_DELETE, plate);
@@ -426,7 +426,7 @@ static void skip_plate(const Part *parts, int count, bool choose) {
         lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(card, plate_tap, LV_EVENT_CLICKED, plate);
     }
-    look_text(card, "Front door", 0, PLATE - 34, PLATE, &font_ui_18, LOOK_GRAY,
+    look_text(card, "Front door", 0, 318, PLATE, &font_ui_18, LOOK_GRAY,
               LV_TEXT_ALIGN_CENTER);
     for (int i = 0; plate && i < plate->count; i++) {
         const Shape *shape = &plate->shapes[i];
@@ -451,7 +451,7 @@ static void skip_plate(const Part *parts, int count, bool choose) {
 
 static void skip_list(const Part *parts, int count) {
     const int pitch = 91, height = 79;
-    skip.list = scroll_area(GRID_TOP, GRID_TOP + PLATE);
+    skip.list = scroll_area(GRID_TOP, GRID_TOP + 352);
     lv_obj_set_pos(skip.list, GRID_RIGHT, GRID_TOP);
     lv_obj_set_width(skip.list, GRID_RIGHT_WIDTH + 8);
     int chosen = -1;
@@ -492,7 +492,7 @@ static void skip_list(const Part *parts, int count) {
     int top = skip.scroll;
     if (chosen >= 0) { /* Chosen in the picture, perhaps far down the list */
         top = LV_MIN(top, chosen * pitch);
-        top = LV_MAX(top, chosen * pitch + height - PLATE);
+        top = LV_MAX(top, chosen * pitch + height - 352);
     }
     lv_obj_scroll_to_y(skip.list, top, LV_ANIM_OFF);
 }
@@ -504,7 +504,7 @@ static bool filament_changing(void) {
 }
 
 static void skip_words(const Part *part, bool waiting, bool last) {
-    lv_obj_t *card = look_card(GRID_RIGHT, GRID_TOP, GRID_RIGHT_WIDTH, PLATE);
+    lv_obj_t *card = look_card(GRID_RIGHT, GRID_TOP, GRID_RIGHT_WIDTH, 352);
     char number[12], name[300];
     snprintf(number, sizeof(number), "%d", part->number);
     skip_name(name, sizeof(name), part->name);
@@ -563,7 +563,7 @@ static bool objects_page(void) {
             skip_words(waiting, true, false);
         else
             skip_list(parts, count);
-        look_tile("back", "Back", GRID_LEFT, GRID_ROW, 120, GRID_ROW_HEIGHT, "back", TILE_PLAIN);
+        look_tile("back", "Back", GRID_LEFT, GRID_ROW, 164, GRID_ROW_HEIGHT, "back", TILE_PLAIN);
         look_tile("skip-object", waiting ? "Waiting" : label, GRID_RIGHT, GRID_ROW,
                   GRID_RIGHT_WIDTH, GRID_ROW_HEIGHT, chosen && !waiting ? "exclude" : NULL,
                   TILE_MAIN);

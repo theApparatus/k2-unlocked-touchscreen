@@ -28,9 +28,19 @@ static lv_color_t spool_color(cJSON *record) {
 
 /* ---- Home ---- */
 
-static void home_model(const char *path, const char *title, bool busy) {
+/* The large picture. Without a box it stands in a pool of light. */
+static void home_hero(void) {
     look_card(GRID_LEFT, GRID_TOP, GRID_LEFT_WIDTH, 456);
-    ModelLook look = {GRID_LEFT + 4, 24, 344, *title ? 376 : 432, MODEL_TINT, 50, false};
+    if (!look_open())
+        return;
+    char path[1400];
+    snprintf(path, sizeof(path), "%s/look-glow.png", app.assets);
+    ui_image_fit(app.content, path, GRID_LEFT - 6, 0, 352, 480);
+}
+
+static void home_model(const char *path, const char *title, bool busy) {
+    home_hero();
+    ModelLook look = {GRID_LEFT + 2, 24, 336, *title ? 376 : 432, MODEL_TINT, 50, false};
     if (busy || !model_picture(app.content, path, look))
         preview_placeholder(app.content, look.left, look.top, look.width, look.height, busy);
     if (*title)
@@ -42,7 +52,7 @@ static void home_model(const char *path, const char *title, bool busy) {
  * original drawing is sized for a wider page, so this look has its own copy. */
 static void home_printer(void) {
     model_picture_release();
-    look_card(GRID_LEFT, GRID_TOP, GRID_LEFT_WIDTH, 456);
+    home_hero();
     char path[1400], unit[16];
     snprintf(path, sizeof(path), "%s/look-printer%s.png", app.assets, fitted() ? "-cfs" : "");
     lv_obj_t *base = ui_image_fit(app.content, path, GRID_LEFT, 40, GRID_LEFT_WIDTH, 400);
@@ -58,12 +68,20 @@ static void home_printer(void) {
             if (*slot && slot[strlen(slot) - 1] == 'A' + i && !strcmp(group, unit))
                 record = other;
         }
-        snprintf(path, sizeof(path), "A:%s/look-printer-spool-%d.png", app.assets, i + 1);
+        char source[1410];
+        snprintf(path, sizeof(path), "%s/look-printer-spool-%d.png", app.assets, i + 1);
+        const char *drawing = look_image(path);
+        snprintf(source, sizeof(source), "A:%s", drawing);
         lv_obj_t *mask = lv_img_create(app.content);
-        lv_img_set_src(mask, path);
-        lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0) + PRINTER_SPOOLS_X,
-                       lv_obj_get_style_y(base, 0) + PRINTER_SPOOLS_Y);
-        lv_obj_set_style_img_recolor(mask, printer_spool_colour(record), 0);
+        lv_img_set_src(mask, source);
+        bool whole = drawing != path;
+        lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0) + (whole ? 0 : PRINTER_SPOOLS_X),
+                       lv_obj_get_style_y(base, 0) + (whole ? 0 : PRINTER_SPOOLS_Y));
+        /* A spool without a label is plain gray, an empty place is dark. */
+        lv_color_t shade = !jbool(record, "loaded", false) ? lv_color_hex(LOOK_BACK)
+                           : *jstr(record, "color", "")   ? printer_spool_colour(record)
+                                                          : lv_color_hex(LOOK_GRAY);
+        lv_obj_set_style_img_recolor(mask, shade, 0);
         lv_obj_set_style_img_recolor_opa(mask, LV_OPA_COVER, 0);
         lv_obj_clear_flag(mask, LV_OBJ_FLAG_CLICKABLE);
     }
@@ -78,13 +96,13 @@ static void home_progress(void) {
      * shows the short form. */
     app.time_label = text(status, "", 0, 0, 10, &font_ui_18, false);
     lv_obj_add_flag(app.time_label, LV_OBJ_FLAG_HIDDEN);
-    live.time = look_text(status, "", 176, 18, 134, &font_ui_25, LOOK_LIGHT, LV_TEXT_ALIGN_RIGHT);
+    live.time = look_text(status, "", 176, 20, 146, &font_ui_22, LOOK_LIGHT, LV_TEXT_ALIGN_RIGHT);
     app.layer_label =
-        look_text(status, "", 156, 52, 154, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
+        look_text(status, "", 156, 50, 166, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
     app.status_label =
-        look_text(status, "", 20, 88, 288, &font_ui_20, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+        look_text(status, "", 20, 90, 300, &font_ui_18, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
     ui_hold_label_scroll(status, app.status_label);
-    app.progress = look_bar(status, 20, 124, 288, 0);
+    app.progress = look_bar(status, 20, 124, 300, 0);
 }
 
 static void home_ready(void) {
@@ -102,36 +120,42 @@ static void home_ready(void) {
         lv_obj_align(reason, LV_ALIGN_LEFT_MID, warning ? 88 : 20, 0);
         return;
     }
-    look_symbol(card, "check", 48, 76, 46, LOOK_LIGHT);
-    look_text(card, "Ready", 84, (152 - font_look_60.line_height) / 2, 236, &font_look_60,
-              LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    int width = lv_txt_get_width("Ready", 5, &font_look_60, 0, LV_TEXT_FLAG_NONE);
+    int left = (GRID_RIGHT_WIDTH - 60 - width) / 2;
+    look_symbol(card, "check", left + 23, 78, 46, LOOK_LIGHT);
+    look_text(card, "Ready", left + 60, (152 - font_look_60.line_height) / 2, width + 4,
+              &font_look_60, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
 }
 
 static void home_readings(int top, int height) {
-    look_card(GRID_RIGHT, top, GRID_RIGHT_WIDTH, height);
-    int width = GRID_RIGHT_WIDTH / 4;
+    bool open = look_open();
+    if (!open)
+        look_card(GRID_RIGHT, top, GRID_RIGHT_WIDTH, height);
+    int width = open ? 76 : GRID_RIGHT_WIDTH / 4, pitch = open ? 88 : width;
     for (int i = 0; i < 4; i++) {
         cJSON *heater = i < 3 ? cJSON_GetArrayItem(J("heaters"), i) : NULL;
         char action[100] = "home_fans";
         if (i < 3)
             snprintf(action, sizeof(action), "temperature:%s", jstr(heater, "key", ""));
         bool usable = i == 3 || (heater && presentation_printer_ready());
-        lv_obj_t *reading = button(app.content, "", GRID_RIGHT + i * width, top, width, height,
+        lv_obj_t *reading = button(app.content, "", GRID_RIGHT + i * pitch, top, width, height,
                                    usable ? action : NULL, false);
         lv_obj_set_style_border_width(reading, 0, 0);
+        if (!open)
+            lv_obj_set_style_bg_opa(reading, 0, 0);
         const char *defaults[] = {"extruder", "heater_bed", "chamber"};
         const char *symbol =
             i == 3 ? "fan" : heater_icons[heater_kind(jstr(heater, "key", defaults[i]))];
-        look_symbol(reading, symbol, width / 2, 28, 32, LOOK_GRAY);
+        look_symbol(reading, symbol, width / 2, 26, 32, LOOK_GRAY);
         lv_obj_t *value =
-            look_text(reading, "", 0, 49, width, &font_ui_25, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+            look_text(reading, "", 0, 46, width, &font_ui_28, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
         if (i == 3) {
             live.fan = value;
             continue;
         }
         app.current[i] = value;
         live.goals[i] =
-            look_text(reading, "", 0, 67, width, &font_ui_15, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
+            look_text(reading, "", 0, 66, width, &font_ui_15, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     }
 }
 
@@ -195,17 +219,21 @@ static void home_filament(int top, int height) {
         snprintf(detail, sizeof(detail), "%s%s%s", busy ? filament_activity_label() : kind,
                  !busy && !strcmp(shown, "E") && *kind ? " · " : "",
                  !busy && !strcmp(shown, "E") ? (*kind ? "Spool holder" : "Set details") : "");
+        char slot_title[24];
+        snprintf(slot_title, sizeof(slot_title), "Slot %s", letter);
         const char *title = *name                 ? name
                             : *kind               ? kind
                             : !strcmp(shown, "E") ? "Spool holder"
-                                                  : "Unknown";
+                                                  : slot_title;
+        if (!known && !busy && strcmp(shown, "E"))
+            snprintf(detail, sizeof(detail), "No label");
         look_text(card, title, 96, height / 2 - 34, 220, &font_ui_28, LOOK_LIGHT,
                   LV_TEXT_ALIGN_LEFT);
         bool identified = known && jbool(record, "rfid_identified", false);
         if (identified)
             icon(card, "rfid-identified", 97, height / 2 + 7, 16, lv_color_hex(LOOK_LIGHT));
-        look_text(card, detail, identified ? 118 : 96, height / 2 + 3, identified ? 198 : 220,
-                  &font_ui_20, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+        look_text(card, detail, identified ? 118 : 96, height / 2 + 5, identified ? 198 : 220,
+                  &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
         return;
     }
     /* Nothing in the extruder: show the unit's spools instead. */
@@ -220,7 +248,7 @@ static void home_filament(int top, int height) {
             continue;
         bool loaded = jbool(record, "loaded", false);
         lv_obj_t *spool =
-            look_spool(card, 48 + drawn * 78, height / 2, 28,
+            look_spool(card, 48 + drawn * 81, height / 2, 28,
                        loaded ? spool_color(record) : lv_color_hex(LOOK_PANEL), spool_letter(slot));
         if (!loaded)
             lv_obj_set_style_border_color(spool, lv_color_hex(LOOK_OFF), 0);
@@ -314,6 +342,64 @@ static bool heat_page(void) {
     return true;
 }
 
+/* ---- Fans ---- */
+
+static bool fans_page(void) {
+    look_page();
+    ui_tabs(false, "fans");
+    static const char *const fans[][4] = {{"Part cooling", "fan", "part", "fan"},
+                                          {"Side fan", "fan_generic auxiliary_fan", "side", "fan"},
+                                          {"Chamber exhaust", "fan_generic exhaust_fan", "exhaust",
+                                           "fan"}};
+    int y = GRID_BODY;
+    for (int i = 0; i < 3; i++) {
+        if (!cJSON_GetObjectItemCaseSensitive(J("settings"), fans[i][1]))
+            continue;
+        char path[80], words[20], action[40];
+        snprintf(path, sizeof(path), "status.%s.speed", fans[i][1]);
+        int speed = (int)round(N(path) * 100);
+        if (fan_draft_until[i] > platform_millis())
+            speed = fan_draft[i];
+        lv_obj_t *card = look_card(GRID_LEFT, y, GRID_WIDTH, 84);
+        look_symbol(card, "fan", 42, 42, 34, LOOK_GRAY);
+        look_text(card, fans[i][0], 76, (84 - font_ui_22.line_height) / 2, 200, &font_ui_22,
+                  LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+        snprintf(words, sizeof(words), "%d%%", speed);
+        lv_obj_t *output = look_text(card, words, 596, (84 - font_ui_28.line_height) / 2, 80,
+                                     &font_ui_28, LOOK_LIGHT, LV_TEXT_ALIGN_RIGHT);
+        lv_obj_t *slider = lv_slider_create(card);
+        lv_obj_set_pos(slider, 284, 20);
+        lv_obj_set_size(slider, 306, 44);
+        snprintf(action, sizeof(action), "fan:%s", fans[i][2]);
+        if (*ui_control_reason(action)) {
+            lv_obj_add_state(slider, LV_STATE_DISABLED);
+            lv_obj_set_style_opa(slider, 100, 0);
+        }
+        lv_slider_set_range(slider, 0, 100);
+        lv_slider_set_value(slider, speed, LV_ANIM_OFF);
+        static const unsigned parts[] = {LV_PART_MAIN, LV_PART_INDICATOR, LV_PART_KNOB};
+        for (int part = 0; part < 3; part++) {
+            lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, parts[part]);
+            lv_obj_set_style_radius(slider, part == 2 ? 5 : 12, parts[part]);
+        }
+        lv_obj_set_style_bg_color(slider, lv_color_hex(LOOK_TRACK), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(slider, app.accent, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(slider, lv_color_hex(LOOK_LIGHT), LV_PART_KNOB);
+        lv_obj_set_style_pad_hor(slider, -17, LV_PART_KNOB);
+        lv_obj_set_style_pad_ver(slider, 4, LV_PART_KNOB);
+        lv_obj_set_ext_click_area(slider, 18);
+        lv_obj_clear_flag(slider, LV_OBJ_FLAG_ADV_HITTEST);
+        FanControl *control = calloc(1, sizeof(*control));
+        control->name = strdup(fans[i][2]);
+        control->output = output;
+        lv_obj_add_event_cb(slider, slider_event, LV_EVENT_ALL, control);
+        y += 96;
+    }
+    if (cJSON_GetArraySize(J("parts")))
+        look_action("information", "Find on printer", 2, 2, "parts:fans", TILE_PLAIN);
+    return true;
+}
+
 /* ---- Move ---- */
 
 static void jog(int center_x, int center_y, const char *symbol, const char *axis,
@@ -361,7 +447,7 @@ static bool move_page(void) {
     for (int i = 0; i < 3; i++) {
         char action[30], axis[2] = {"XYZ"[i], 0};
         snprintf(action, sizeof(action), "position:%c", axis[0]);
-        lv_obj_t *field = button(app.content, "", GRID_RIGHT + 1 + i * 109, GRID_BODY, 108, 84,
+        lv_obj_t *field = button(app.content, "", GRID_RIGHT + 5 + i * 111, GRID_BODY, 108, 84,
                                  axis_homed("xyz"[i]) ? action : NULL, false);
         lv_obj_set_style_border_width(field, 0, 0);
         look_text(field, axis, 0, 3, 108, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
@@ -387,14 +473,14 @@ static bool move_page(void) {
         bool enabled =
             hot && app.step <= jnum(app.data, "settings.extruder.max_extrude_only_distance", 50);
         lv_obj_t *nozzle =
-            look_tile(NULL, NULL, GRID_RIGHT, 184, 104, 84, "temperature:extruder", TILE_PLAIN);
+            look_tile(NULL, NULL, GRID_RIGHT, 184, 105, 84, "temperature:extruder", TILE_PLAIN);
         look_symbol(nozzle, "nozzle-heat", 52, 28, 32, LOOK_GRAY);
         lv_obj_t *value =
             look_text(nozzle, "", 0, 48, 104, &font_ui_25, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
         live.targets[0] = value;
         for (int i = 0; i < 2; i++) {
             lv_obj_t *tile = look_tile(i ? "unload" : "load", i ? "Retract" : "Feed",
-                                       GRID_RIGHT + 112 + i * 112, 184, 104, 84,
+                                       GRID_RIGHT + 117 + i * 118, 184, 105, 84,
                                        !enabled ? NULL
                                        : i      ? "extrude:-1"
                                                 : "extrude:1",
@@ -403,11 +489,11 @@ static bool move_page(void) {
                 locked_badge(tile, 82, 18);
         }
     }
-    look_tile("bed-mesh", "Bed map", GRID_RIGHT, 280, 160, 84,
+    look_tile("bed-mesh", "Bed map", GRID_RIGHT, 280, 164, 84,
               has("settings.bed_mesh") ? "route:mesh" : NULL, TILE_PLAIN);
     bool enabled = motors_locked();
     look_tile(enabled ? "motor-off" : "motor-on", enabled ? "Motors off" : "Motors on",
-              GRID_RIGHT + 168, 280, 160, 84, "motor_toggle", TILE_PLAIN);
+              GRID_RIGHT + 176, 280, 164, 84, "motor_toggle", TILE_PLAIN);
 
     look_card(GRID_LEFT, GRID_ROW, GRID_WIDTH, GRID_ROW_HEIGHT);
     look_text(app.content, "mm", GRID_LEFT + 20, GRID_ROW + 34, 50, &font_ui_20, LOOK_GRAY,
@@ -447,7 +533,7 @@ static lv_obj_t *filament_card(cJSON *record, const char *slot, int x, int width
     lv_obj_set_style_border_width(card, 3, 0);
     bool roomy = bottom - top > 220;
     const int size = roomy ? 92 : 70;
-    int middle = width / 2 - 3, y = roomy ? 25 : 14;
+    int middle = width / 2 - 3, y = roomy ? 32 : 14;
     bool show_reel = present || jbool(record, "rfid_reading", false) || (busy && !scanning);
     lv_obj_t *reel = filament_reel(card, middle - size / 2, y, size,
                                    show_reel ? (*hex ? hex : "828b98") : NULL, record, slot);
@@ -488,7 +574,7 @@ static lv_obj_t *filament_card(cJSON *record, const char *slot, int x, int width
         look_text(card, name, 0, line, width - 6, font, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
     if (*material)
         filament_material_label(card, material, 0, *name ? line + (roomy ? 32 : 26) : line,
-                                width - 6, identified, &font_ui_20, true);
+                                width - 6, identified, &font_ui_18, true);
     if (external && *kind && roomy)
         look_text(card, "Spool holder", 0, line + 58, width - 6, &font_ui_17, LOOK_GRAY,
                   LV_TEXT_ALIGN_CENTER);
@@ -647,12 +733,12 @@ static bool filament_page(void) {
                 shown[count++] = record;
         }
     shown[count++] = slot_record("E");
-    int width = count > 1 ? (GRID_WIDTH - 13 * (count - 1)) / count : GRID_LEFT_WIDTH;
+    int width = count > 1 ? (GRID_WIDTH - 12 * (count - 1)) / count : GRID_LEFT_WIDTH;
     int left = count > 1 ? GRID_LEFT : GRID_LEFT + (GRID_WIDTH - width) / 2;
     int top = boxes > 1 ? GRID_BODY + 72 : GRID_BODY;
     for (int i = 0; i < count; i++)
         filament_card(shown[i], i == count - 1 ? "E" : jstr(shown[i], "slot", ""),
-                      left + i * (width + 13), width, top, GRID_BODY + GRID_BODY_HEIGHT,
+                      left + i * (width + 12), width, top, GRID_BODY + GRID_BODY_HEIGHT,
                       initializing, fitted() ? NULL : "edit_slot");
     if (!fitted()) {
         /* Without a CFS, filament is loaded and unloaded by hand. */
@@ -677,7 +763,7 @@ static bool filament_page(void) {
         snprintf(load, sizeof(load), "Load %.8s", letter);
     if (*active && strcmp(active, "E"))
         snprintf(unload, sizeof(unload), "Unload %.8s", spool_letter(active));
-    filament_unit_reading(GRID_LEFT, 184, error);
+    filament_unit_reading(GRID_LEFT, 164, error);
     look_action("sliders-horizontal", "CFS", 6, 1, "route:refill", TILE_PLAIN);
     look_action("pencil", read_only ? "Details" : "Edit", 5, 1,
                 initializing                          ? NULL
@@ -741,7 +827,7 @@ static bool list_row_content(lv_obj_t *content, const cJSON *item, const char *t
     char modified[80];
     if (stamp && localtime_r(&stamp, &tm)) {
         strftime(modified, sizeof(modified), "%d %b %Y · %H:%M", &tm);
-        look_text(content, modified, 98, 43, width - 108, &font_ui_17, LOOK_GRAY,
+        look_text(content, modified, 98, 42, width - 108, &font_ui_18, LOOK_GRAY,
                   LV_TEXT_ALIGN_LEFT);
     }
     return true;
@@ -789,7 +875,7 @@ static void file_selected(void) {
         if (path != app.file)
             snprintf(app.file, sizeof(app.file), "%s", path);
         bool reading = app.preview_waiting || B("file_read.busy");
-        ModelLook look = {GRID_LEFT + 4, 20, 344, 258, MODEL_TINT, 50, true};
+        ModelLook look = {GRID_LEFT + 2, 20, 336, 258, MODEL_TINT, 50, true};
         if (reading || !model_picture(app.content, S("platform.file_thumbnail"), look))
             preview_placeholder(app.content, look.left, look.top, look.width, look.height, reading);
         char title[1024];
@@ -805,16 +891,16 @@ static void file_selected(void) {
     }
     bool reading = app.preview_waiting || B("file_read.busy");
     bool missing = has("file_read") && !cJSON_GetArraySize(J("metadata"));
-    const int column = 90;
+    const int column = 88;
     char *remove = open ? browser_action("file_delete:", "file", app.file) : NULL;
-    look_tile("trash-2", "Delete", GRID_LEFT, GRID_ROW, column - 8, GRID_ROW_HEIGHT, remove,
+    look_tile("trash-2", "Delete", GRID_LEFT, GRID_ROW, column - 12, GRID_ROW_HEIGHT, remove,
               TILE_PLAIN);
     free(remove);
     int x = GRID_LEFT + column;
     if (B("calibrate_before_print")) {
-        lv_obj_t *tile = look_tile(NULL, "Calibrate", x, GRID_ROW, column - 8, GRID_ROW_HEIGHT,
+        lv_obj_t *tile = look_tile(NULL, "Calibrate", x, GRID_ROW, column - 12, GRID_ROW_HEIGHT,
                                    open && !printing ? "calibrate_before" : NULL, TILE_PLAIN);
-        lv_obj_t *track = box(tile, (column - 8 - 48) / 2, 19, 48, 30, false);
+        lv_obj_t *track = box(tile, (column - 12 - 48) / 2, 19, 48, 30, false);
         lv_obj_clear_flag(track, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_radius(track, 15, 0);
         lv_obj_set_style_border_width(track, calibrate_before ? 0 : 3, 0);
@@ -1006,6 +1092,8 @@ static bool display_page(void) {
 static bool look_view(const char *route) {
     if (!strcmp(route, "heat"))
         return heat_page();
+    if (!strcmp(route, "fans"))
+        return fans_page();
     if (!strcmp(route, "move"))
         return move_page();
     if (!strcmp(route, "filament"))
@@ -1058,7 +1146,7 @@ void look_refresh(void) {
             bool approaching = presentation_printer_ready() && target > 0 && fabs(now - target) > 1;
             snprintf(value, sizeof(value), "→ %.0f°", target);
             label_update(live.goals[i], approaching ? value : "");
-            lv_obj_set_y(app.current[i], approaching ? 41 : 49);
+            lv_obj_set_y(app.current[i], approaching ? 37 : 46);
         }
         if (live.bars[i]) {
             snprintf(value, sizeof(value), target > 0 ? "%.0f°" : "Off", target);
