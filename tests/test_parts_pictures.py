@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image
 
 import test_native_ui
-from screen_look import at
+from screen_look import NEW_LOOK, at
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "developer-tools"))
 from demo_snapshot import preview_case
@@ -58,9 +58,13 @@ class PartsPictures(unittest.TestCase):
 
     def test_an_unknown_place_says_so_and_marks_nothing(self):
         data = preview_case("parts-fans")
-        self.assertEqual(self.ringed(self.picture(data, "parts:fans", "electronics_fan")), set())
         known = self.picture(data, "parts:fans", "side_fan")
         unknown = self.picture(data, "parts:fans", "electronics_fan")
+        if NEW_LOOK:  # Text is white too: the ring itself must be gone.
+            self.assertGreater(len(self.ringed(known) - self.ringed(unknown)), 150)
+            self.assertNotIn((71, 134), self.ringed(unknown))
+        else:
+            self.assertEqual(self.ringed(unknown), set())
         # A large light notice in the middle of a darkened picture.
         middle = (60, 100, 240, 200)
         light = lambda image: sum(min(p) > 200 for p in image.crop(middle).getdata())

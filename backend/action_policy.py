@@ -208,7 +208,8 @@ def activity_interlock(request, spec, status, *, bed_inspection_retry=False):
     # Older Klipper versions do not publish CFS startup readiness.
     box = status.get("box") or {}
     if (box.get("cfs_ready") is False
-            and action in ("start", "resume", "plr", "load", "unload", "extrude", "rfid_refresh")
+            and action in ("start", "resume", "plr", "load", "unload", "extrude",
+                           "rfid_refresh", *SLOT_WRITES)
             # An old CFS error can outlast a restart until the next CFS command.
             # The driver says when a manual Load or Unload may be that command.
             and not (action in ("load", "unload") and box.get("cfs_manual_ready") is True)):

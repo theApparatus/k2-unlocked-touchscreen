@@ -62,9 +62,9 @@ class FlowTests(unittest.TestCase):
         by_action = {i["action"]: i for i in items}
         self.assertFalse(by_action["temperature:extruder"]["enabled"])
         self.assertTrue(by_action["temperature:heater_bed"]["enabled"])
-        _, commands = self.render("fans", [{"tap": [500, 150]}], data=data)
+        _, commands = self.render("fans", [{"tap": at([500, 150], [500, 126])}], data=data)
         self.assertEqual(commands, [])
-        _, commands = self.render("fans", [{"tap": [500, 276]}], data=data)
+        _, commands = self.render("fans", [{"tap": at([500, 276], [500, 222])}], data=data)
         self.assertEqual(len(commands), 1)
         self.assertEqual(commands[0]["fan"], "side")
 
@@ -334,7 +334,7 @@ class FlowTests(unittest.TestCase):
                 and json.loads(i["action"]).get("key") == key
             )
             r = item["rect"]
-            self.assertEqual(r[1] + r[3] / 2, 129 + index * 94)
+            self.assertEqual(r[1] + r[3] / 2, at(129, 130) + index * at(94, 96))
 
     def test_rfid_switches_are_gated_by_the_build_profile(self):
         import json
@@ -428,6 +428,6 @@ class FlowTests(unittest.TestCase):
         self.render("filament", ["edit_slot"])
         image = Image.open(self.path / "screen.ppm").convert("RGB")
         # The Color row has a circular color sample beside its chevron.
-        self.assertEqual(image.getpixel((665, 232)), (80, 53, 206))
+        self.assertEqual(image.getpixel(at((665, 232), (704, 226))), (80, 53, 206))
         items, _ = self.render("system")
         self.assertFalse(any(i["action"] == "route:language" for i in items))

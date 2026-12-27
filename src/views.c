@@ -1096,7 +1096,10 @@ static void filament_view(void) {
         cJSON *record = slot_record("E");
         bool read_only = slot_locked_for_print("E");
         lv_obj_t *tile = button(app.content, "", 0, 110, 673, 247,
-                                read_only ? "rfid_details" : "edit_slot", false);
+                                initializing ? NULL
+                                : read_only  ? "rfid_details"
+                                             : "edit_slot",
+                                false);
         centered(text(tile, "Spool holder", 0, 23, 673, &font_ui_24, false));
         const char *kind = jstr(record, "type", "");
         bool identified = jbool(record, "rfid_identified", false);

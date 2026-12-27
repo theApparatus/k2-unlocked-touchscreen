@@ -72,6 +72,7 @@ static void look_input(void) {
     lv_obj_set_style_border_side(input, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
     lv_obj_set_style_border_width(input, 2, LV_PART_CURSOR);
     lv_obj_set_style_border_color(input, lv_color_hex(LOOK_LIGHT), LV_PART_CURSOR);
+    lv_obj_set_style_pad_left(input, 3, LV_PART_CURSOR); /* Clear of the first letter. */
     lv_obj_set_style_anim_time(input, 500, LV_PART_CURSOR);
     lv_obj_add_state(input, LV_STATE_FOCUSED);
     lv_textarea_set_password_mode(input, password && !app.password_visible);

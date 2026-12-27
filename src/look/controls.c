@@ -297,7 +297,7 @@ bool look_choices(lv_obj_t *parent, int y, const char *title, const SettingsChoi
         const SettingsChoice *choice = &options[i];
         int x = 16 + i * (width + GRID_GAP);
         lv_obj_t *key =
-            button(card, "", x, 68, width, colors ? 64 : 96, choice->action, choice->selected);
+            button(card, "", x, colors ? 62 : 68, width, colors ? 72 : 96, choice->action, choice->selected);
         lv_obj_set_style_border_width(key, 0, 0);
         if (!colors) {
             const lv_font_t *font = look_fitting(choice->label, width - 12, 24);
@@ -306,15 +306,15 @@ bool look_choices(lv_obj_t *parent, int y, const char *title, const SettingsChoi
             continue;
         }
         lv_obj_set_style_bg_color(key, choice->color, 0);
-        lv_obj_set_ext_click_area(key, 6);
+        lv_obj_set_ext_click_area(key, 5);
         if (choice->selected) {
             lv_obj_set_style_outline_color(key, lv_color_hex(LOOK_LIGHT), 0);
             lv_obj_set_style_outline_width(key, 3, 0);
             lv_obj_set_style_outline_pad(key, 3, 0);
-            color_check(key, width / 2 - 13, 19);
+            color_check(key, width / 2 - 13, 23);
         }
         if (choice->name)
-            look_text(card, choice->name, x - 5, 141, width + 10, &font_ui_18,
+            look_text(card, choice->name, x - 5, 143, width + 10, &font_ui_18,
                       choice->selected ? LOOK_LIGHT : LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     }
     return true;
@@ -364,6 +364,7 @@ static void place_row(lv_obj_t *parent) {
         lv_obj_set_style_text_font(label, look_fitting(words, width - 16, 22), 0);
         x += width + GRID_GAP;
     }
+    lv_obj_update_layout(parent); /* A touch can arrive before the first frame. */
 }
 
 /* Buttons that pages put along the bottom edge become tiles there. Null for any
@@ -390,6 +391,16 @@ lv_obj_t *look_bottom_button(lv_obj_t *parent, const char *label, int y, int hei
         lv_label_set_text(lv_obj_get_child(key, 0), look_words(label));
         lv_obj_align(lv_obj_get_child(key, 0), LV_ALIGN_CENTER, 0, 0);
     }
+    bool several = false;
+    for (unsigned i = 0; selected && i < lv_obj_get_child_cnt(parent); i++) {
+        lv_obj_t *other = lv_obj_get_child(parent, i);
+        if (other != key && lv_obj_has_flag(other, MAIN_TILE)) {
+            several = true;
+            look_button(other, lv_obj_get_user_data(other), false);
+        }
+    }
+    if (several) /* A question from the printer does not say which one is the main answer. */
+        look_button(key, action, false);
     lv_obj_add_flag(key, selected ? IN_ROW | MAIN_TILE : IN_ROW);
     place_row(parent);
     return key;
@@ -500,7 +511,7 @@ static const char *dialog_icon(const char *title, bool critical) {
         return "thermometer";
     static const char *const subjects[][2] = {
         {"position", "move"}, {"peed", "gauge"},          {"low", "droplets"}, {"offset", "offset"},
-        {"ackage", "package"}, {"K2 Unlocked ", "package"}, {"Show me", "mesh-center"}};
+        {"ackage", "package"}, {"K2 Unlocked ", "package"}, {"where", "mesh-center"}};
     for (unsigned i = 0; i < sizeof(subjects) / sizeof(subjects[0]); i++)
         if (strstr(title, subjects[i][0]))
             return subjects[i][1];
@@ -526,7 +537,9 @@ void look_modal(lv_obj_t *frame, lv_obj_t *label, const char *title, bool critic
         return;
     spare_line = same(title, "Update firmware?");
     look_symbol(frame, dialog_icon(title, critical), 40, 40, 34, LOOK_GRAY);
-    lv_obj_set_pos(label, 70, 40 - font_ui_25.line_height / 2);
+    /* The widest dialogs put a way back in the place of the icon. */
+    int left = width > 700 && width < 720 ? 88 : 70;
+    lv_obj_set_pos(label, left, 40 - font_ui_25.line_height / 2);
     lv_obj_set_size(label, (app.number_open ? 312 : width) - 90, font_ui_25.line_height);
     lv_obj_set_style_text_font(label, &font_ui_25, 0);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
@@ -545,6 +558,9 @@ bool look_modal_message(const char *message) {
     int height = LV_MAX(230, top + words + below + (spare_line ? 26 : 0));
     lv_obj_set_height(frame, height);
     lv_obj_set_y(frame, (HEIGHT - height) / 2);
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(frame); i++) /* Buttons made before this. */
+        if (lv_obj_has_flag(lv_obj_get_child(frame, i), IN_ROW))
+            lv_obj_set_y(lv_obj_get_child(frame, i), height - MARGIN - DIALOG_BUTTON);
     lv_obj_t *area = lv_obj_create(frame);
     lv_obj_remove_style_all(area);
     lv_obj_set_pos(area, 24, top);

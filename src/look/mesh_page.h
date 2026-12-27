@@ -117,15 +117,15 @@ static bool look_mesh(bool valid, double low, double high, int rows, int cols) {
     const int facts_width = bump_row < 0 ? 516 : GRID_HALF;
     lv_obj_t *facts = look_card(GRID_LEFT, GRID_ROW, facts_width, GRID_ROW_HEIGHT);
     if (!valid) {
-        look_text(map, "Load a saved profile", 20, 130, MAP_WIDTH - 40, &font_ui_22, LOOK_GRAY,
-                  LV_TEXT_ALIGN_CENTER);
-        look_text(facts, "No mesh loaded", 20, 34, MAP_WIDTH - 40, &font_ui_20, LOOK_GRAY,
-                  LV_TEXT_ALIGN_LEFT);
+        look_symbol(map, "bed-mesh", MAP_WIDTH / 2, 150, 72, LOOK_OFF);
+        look_text(facts, "Load a saved profile or probe the bed.", 20, 34, facts_width - 40,
+                  &font_ui_20, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
         return true;
     }
+    /* First, so that a label can lie over it. */
+    mesh_front_axes(map, 4, GRID_BODY_HEIGHT - 80, 76, 76);
     lv_obj_t *plot = mesh_front_surface(map, preview_mesh, 6, 54, MAP_WIDTH - 12, 216);
     lv_obj_add_flag(plot, LV_OBJ_FLAG_USER_1); /* label the highest and lowest points */
-    mesh_front_axes(map, 4, GRID_BODY_HEIGHT - 80, 76, 76);
     look_mesh_key(map, "mesh-center", "mesh_reset", MAP_WIDTH - 64, GRID_BODY_HEIGHT - 60, 60, 56,
                   NULL);
     char value[64];

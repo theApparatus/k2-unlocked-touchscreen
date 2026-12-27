@@ -125,8 +125,8 @@ static void screw_value(lv_obj_t *card, int y, const char *name, const char *bef
     const int width = lv_obj_get_style_width(card, 0);
     look_text(card, name, 20, y, 90, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
     if (after) {
-        look_text(card, before, 96, y, 74, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
-        look_symbol(card, "arrow-right", 186, y + font_ui_18.line_height / 2, 16, LOOK_GRAY);
+        look_text(card, before, 82, y, 74, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
+        look_symbol(card, "arrow-right", 174, y + font_ui_18.line_height / 2, 16, LOOK_GRAY);
     }
     look_text(card, after ? after : before, width - 130, y - 1, 112, &font_ui_20, LOOK_LIGHT,
               LV_TEXT_ALIGN_RIGHT);

@@ -84,7 +84,7 @@ class MaterialUITests(unittest.TestCase):
         image = Image.open(self.path / "screen.ppm").convert("RGB")
         # A red header, or a bright frame around the spool that does not fit.
         self.assertEqual(image.getpixel(at((500, 25), (600, 89))),
-                         at((227, 93, 106), (241, 243, 245)))
+                         at((227, 93, 106), (255, 255, 255)))
 
     def test_matching_material_different_color_still_prints(self):
         data = self.mismatch()

@@ -7,6 +7,7 @@ import unittest
 from PIL import Image
 
 import test_native_ui
+from screen_look import at
 
 
 @unittest.skipUnless(test_native_ui.BINARY.exists(), "Build the native application before UI tests")
@@ -82,7 +83,7 @@ class FileBrowserWindow(unittest.TestCase):
         items, _ = self.render("files", self.drag() * 4 + [{"snapshot": short}], data=data)
         rows = self.open_rows(items)
         self.assertEqual(len(rows), 2)
-        self.assertLessEqual(abs(rows[0]["rect"][1] - 90), 1)
+        self.assertLessEqual(abs(rows[0]["rect"][1] - at(90, 88)), 1)
         self.assertEqual(rows[1]["rect"][1] - rows[0]["rect"][1], 88)
 
     def test_recordings_keep_export_and_delete_actions_in_bounded_window(self):
@@ -112,7 +113,7 @@ class FileBrowserWindow(unittest.TestCase):
         # pull-to-refresh), then allow both inertia and elastic recovery to end.
         items, _ = self.render("files", actions + reverse * 11 + [{"advance_ms": 400}] * 3, data=data)
         first = next(row for row in self.open_rows(items) if 'part-00000.gcode' in row["action"])
-        self.assertLessEqual(abs(first["rect"][1] - 90), 1)
+        self.assertLessEqual(abs(first["rect"][1] - at(90, 88)), 1)
 
     def test_return_from_preview_preserves_the_scrolled_window(self):
         data = self.files(100)

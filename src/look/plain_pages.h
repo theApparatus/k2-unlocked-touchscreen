@@ -491,8 +491,9 @@ static bool timezone_page(void) {
     lv_obj_update_layout(list);
     lv_obj_scroll_to_y(list, LV_MAX(0, selected_y - LOOK_ROW - GRID_GAP), LV_ANIM_OFF);
     note_panel("globe", now, 6);
-    look_action("check", "Apply", 2, 2, strcmp(selection, current) ? "timezone_apply" : NULL,
-                TILE_MAIN);
+    lv_obj_t *apply = look_action("check", "Apply", 2, 2,
+                                  strcmp(selection, current) ? "timezone_apply" : NULL, TILE_MAIN);
+    lv_obj_clear_flag(apply, LV_OBJ_FLAG_PRESS_LOCK); /* Sliding off it does not count. */
     return true;
 }
 
@@ -539,8 +540,10 @@ static bool history_page(bool errors) {
         if (!errors) {
             const int middle = y + (LINE - font_ui_20.line_height) / 2;
             look_text(list, when, 20, middle, 90, &font_ui_20, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
-            look_text(list, title, 116, middle, GRID_WIDTH - 136, &font_ui_20, LOOK_LIGHT,
-                      LV_TEXT_ALIGN_LEFT);
+            lv_obj_t *message = look_text(list, title, 116, middle, GRID_WIDTH - 136, &font_ui_20,
+                                          LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+            ui_hold_label_scroll(message, message); /* A long one runs while held. */
+            lv_obj_set_ext_click_area(message, (LINE - font_ui_20.line_height) / 2);
             y += LINE;
             line_rule(list, y - 1);
             continue;
@@ -549,7 +552,9 @@ static bool history_page(bool errors) {
         char action[64], line[300];
         snprintf(action, sizeof(action), "error_event:%llu",
                  (unsigned long long)jnum(event, "id", 0));
-        snprintf(line, sizeof(line), "%.*s", (int)strcspn(detail, "\r\n"), detail);
+        size_t first = strcspn(detail, "\r\n");
+        snprintf(line, sizeof(line), "%.*s%s", (int)LV_MIN(first, 200), detail,
+                 detail[first] ? "..." : "");
         lv_obj_t *row = look_row(list, 0, y, GRID_WIDTH, action);
         look_row_name(row, "warning", title, line, GRID_WIDTH - 140);
         look_text(row, when, GRID_WIDTH - 140, (LOOK_ROW - font_ui_20.line_height) / 2, 84,

@@ -19,8 +19,13 @@ class PrinterSpoolColours(unittest.TestCase):
         self.render('home', updates, data)
         return Image.open(self.path / 'screen.ppm').copy()
 
+    @staticmethod
+    def same(pixel, rgb):
+        # Spools are shaded in the new drawing.
+        return max(abs(a - b) for a, b in zip(pixel, rgb)) <= at(0, 40)
+
     def colour_count(self, image, rgb):
-        return sum(pixel[:3] == rgb for pixel in image.crop(at((265, 75, 410, 130), (160, 60, 370, 130))).get_flattened_data())
+        return sum(self.same(pixel, rgb) for pixel in image.crop(at((265, 75, 410, 130), (160, 50, 360, 130))).get_flattened_data())
 
     def test_neutral_base_preserves_printer_colours_outside_spool_region(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
@@ -46,17 +51,17 @@ class PrinterSpoolColours(unittest.TestCase):
         for slot in data['slots']:
             slot['loaded'] = False
         empty = self.frame(data)
-        self.assertGreater(self.colour_count(empty, (39,49,62)), 100)
+        self.assertGreater(self.colour_count(empty, at((39,49,62), (5,6,7))), 100)
         for slot in data['slots']:
             slot.update(loaded=True, color='invalid')
         # No purple/red/green/yellow fringe from the original static bitmap.
-        for pixel in empty.crop((281,86,383,123)).get_flattened_data():
+        for pixel in empty.crop(at((281,86,383,123), (170,60,350,110))).get_flattened_data():
             self.assertLessEqual(max(pixel[:3])-min(pixel[:3]), 35)
         unknown = self.frame(data)
         self.assertGreater(self.colour_count(unknown, (118,129,141)), 100)
         data['status']['k2_cfs']['online'] = False
         offline = self.frame(data)
-        self.assertEqual(empty.crop((265,75,410,130)).tobytes(), offline.crop((265,75,410,130)).tobytes())
+        self.assertEqual(empty.crop(at((265,75,410,130), (160,50,360,130))).tobytes(), offline.crop(at((265,75,410,130), (160,50,360,130))).tobytes())
 
     def test_live_colour_patch_matches_fresh_render_including_revision(self):
         data = preview_case('idle')

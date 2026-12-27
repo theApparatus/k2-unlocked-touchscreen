@@ -115,13 +115,25 @@ def controls(items):
 
 
 ORIGINALS = {
-    "src/ui.c": """finish_object_skip box text icon make_button row settings_item_toggle settings_item_selector ui_header
-        scroll_area tab_row ui_file_tabs modal_frame navigation ui_render""",
+    "src/ui.c": """finish_object_skip box text icon make_button row settings_item_base settings_item_toggle
+        settings_item_selector settings_item_help settings_item_at settings_submenu_pair settings_choices
+        ui_header footer scroll_area center_message presentation_dialog tab_row ui_file_tabs modal_frame
+        modal_message number_draw navigation printer_status_view ui_render""",
     "src/views.c": """colour home_cfs home_spool view_home views_refresh heat_view move_view
         filament_view draw_reel_face filament_reel filament_material_label files_view file_view
         browser_row_create browser_row_content browser_row_bind browser_row_update mapping_view
-        mapping_ready display_view objects_view plate_event preview_placeholder views_render""",
-    "src/status_screen.c": "status_screen_render",
+        mapping_ready display_view objects_view plate_event preview_placeholder views_render
+        page_progress edit_view materials_view colors_view tune_view calibration_view mapping_pick
+        refill_view refill_group refill_sequence timezone_view history_view software_inventory
+        temperature_sheet keyboard_draw""",
+    "src/mesh.c": "mesh_view bump_button",
+    "src/parts.c": "parts_view group_tabs name_tag",
+    "features/first_run/screens.c": """feature_rows feature_view experimental_view calibration_timeline
+        setup_wait calibration_failure_modal first_run_view""",
+    "features/bed_screw_adjust/ui/wizard.c": """mesh_review status_view diagram live_label
+        bed_screw_wizard_view""",
+    "features/cartographer-toggle/cartographer_toggle.c": "cartographer_view cartographer_screen",
+    "src/status_screen.c": "status_screen_render status_screen_progress",
     "src/nozzle_brush.c": "nozzle_brush_view nozzle_brush_refresh",
 }
 
@@ -147,6 +159,9 @@ def allowed(page, printing, missing, extra):
         deletes = {action for action in missing | extra if action.startswith("file_delete:")}
         missing -= deletes
         extra -= deletes
+    if page in ("materials", "colors", "printer_status"):  # The header leads back.
+        missing -= {"route:edit"}
+        extra -= {"back"}
     if page == "objects":  # A numbered list, and a picture that always fits, instead of zooming.
         extra = {action for action in extra if not action.startswith("skip_pick:")}
         missing -= {"zoom:in", "zoom:out", "zoom:fit"}

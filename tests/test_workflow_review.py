@@ -265,14 +265,14 @@ class UIReview(unittest.TestCase):
             items, _ = self.render("home", data=data)
             history = [i for i in items if i["action"] == "route:history"]
             self.assertEqual(len(history), 1)
-            self.assertEqual(history[0]["rect"], at([103, 289, 470, 80], [460, 12, 328, 152]))
+            self.assertEqual(history[0]["rect"], at([103, 289, 470, 80], [448, 12, 340, 152]))
             image = Image.open(self.path / "screen.ppm").convert("RGB")
             rows = [
                 y
                 for y in at(range(289, 369), range(94, 132))
                 if any(
                     all(v > 175 for v in image.getpixel((x, y)))
-                    for x in at(range(103, 515), range(470, 780))
+                    for x in at(range(103, 515), range(462, 780))
                 )
             ]
             self.assertTrue(rows)
@@ -407,19 +407,19 @@ class UIReview(unittest.TestCase):
         self.render("networks", initial)
         first = Image.open(self.path / "screen.ppm").convert("RGB")
         # The caret is at x=33; the first hint letter begins after the gap.
-        self.assertTrue(any(first.getpixel((33, y))[0] > 180 for y in range(89, 125)))
-        self.assertTrue(all(first.getpixel((x, 108))[0] < 80 for x in range(37, 47)))
+        self.assertTrue(any(first.getpixel((at(33, 115), y))[0] > 180 for y in at(range(89, 125), range(48, 84))))
+        self.assertTrue(all(first.getpixel((x, at(108, 66)))[0] < 80 for x in at(range(37, 47), range(117, 121))))
         self.render("networks", initial + [{"snapshot": self.data} for _ in range(30)])
         later = Image.open(self.path / "screen.ppm").convert("RGB")
         self.assertNotEqual(
-            first.crop((32, 88, 36, 126)).tobytes(),
-            later.crop((32, 88, 36, 126)).tobytes(),
+            first.crop(at((32, 88, 36, 126), (114, 46, 118, 86))).tobytes(),
+            later.crop(at((32, 88, 36, 126), (114, 46, 118, 86))).tobytes(),
         )
         self.render("networks", initial + ["key:q"])
         typed = Image.open(self.path / "screen.ppm").convert("RGB")
         self.assertNotEqual(
-            first.crop((48, 90, 210, 125)).tobytes(),
-            typed.crop((48, 90, 210, 125)).tobytes(),
+            first.crop(at((48, 90, 210, 125), (120, 48, 280, 84))).tobytes(),
+            typed.crop(at((48, 90, 210, 125), (120, 48, 280, 84))).tobytes(),
         )
 
     def test_shift_is_one_shot_and_double_tap_locks_capitals(self):

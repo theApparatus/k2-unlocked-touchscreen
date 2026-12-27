@@ -53,6 +53,7 @@ static void home_printer(void) {
     if (!base || !fitted())
         return;
     home_unit(unit, sizeof(unit));
+    bool known = B("status.k2_cfs.online") || presentation_cfs_startup() != CFS_NONE;
     for (int i = 0; i < 4; i++) {
         cJSON *record = NULL, *other;
         cJSON_ArrayForEach(other, J("slots")) {
@@ -69,7 +70,7 @@ static void home_printer(void) {
         lv_img_set_src(mask, source);
         lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0), lv_obj_get_style_y(base, 0));
         /* A spool without a label is plain gray, an empty place is dark. */
-        lv_color_t shade = !jbool(record, "loaded", false) ? lv_color_hex(LOOK_BACK)
+        lv_color_t shade = !known || !jbool(record, "loaded", false) ? lv_color_hex(LOOK_BACK)
                            : *jstr(record, "color", "")   ? printer_spool_colour(record)
                                                           : lv_color_hex(LOOK_GRAY);
         lv_obj_set_style_img_recolor(mask, shade, 0);
@@ -396,14 +397,14 @@ static bool fans_page(void) {
 
 static void jog(int center_x, int center_y, const char *symbol, const char *axis,
                 const char *action) {
-    lv_obj_t *key = button(app.content, "", center_x - 40, center_y - 40, 80, 80, action, false);
+    lv_obj_t *key = button(app.content, "", center_x - 38, center_y - 38, 77, 77, action, false);
     lv_obj_set_style_border_width(key, 0, 0);
     lv_obj_set_style_radius(key, 40, 0);
     lv_obj_set_style_bg_opa(key, axis ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(key, LV_OPA_COVER, LV_STATE_PRESSED);
-    look_symbol(key, symbol, 40, axis ? 30 : 40, 30, LOOK_LIGHT);
+    look_symbol(key, symbol, 38, axis ? 28 : 38, 30, LOOK_LIGHT);
     if (axis)
-        look_text(key, axis, 0, 46, 80, &font_ui_20, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+        look_text(key, axis, 0, 44, 76, &font_ui_20, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
 }
 
 static void locked_badge(lv_obj_t *tile, int x, int y) {
@@ -426,14 +427,14 @@ static bool move_page(void) {
         lv_obj_set_style_bg_color(pads[i], lv_color_hex(LOOK_TRACK), 0);
     }
     bool flat = axis_homed('x'), tall = axis_homed('z');
-    jog(x, y - 76, "arrow-up", NULL, flat ? "jog:Y:1" : NULL);
-    jog(x - 76, y, "arrow-left", NULL, flat ? "jog:X:-1" : NULL);
+    jog(x, y - 77, "arrow-up", NULL, flat ? "jog:Y:1" : NULL);
+    jog(x - 77, y, "arrow-left", NULL, flat ? "jog:X:-1" : NULL);
     jog(x, y, "house", "XY", "{\"action\":\"home\",\"axis\":\"XY\"}");
-    jog(x + 76, y, "arrow-right", NULL, flat ? "jog:X:1" : NULL);
-    jog(x, y + 76, "arrow-down", NULL, flat ? "jog:Y:-1" : NULL);
-    jog(z, y - 76, "arrow-up", NULL, tall ? "jog:Z:1" : NULL);
+    jog(x + 77, y, "arrow-right", NULL, flat ? "jog:X:1" : NULL);
+    jog(x, y + 77, "arrow-down", NULL, flat ? "jog:Y:-1" : NULL);
+    jog(z, y - 77, "arrow-up", NULL, tall ? "jog:Z:1" : NULL);
     jog(z, y, "house", "Z", "{\"action\":\"home\",\"axis\":\"Z\"}");
-    jog(z, y + 76, "arrow-down", NULL, tall ? "jog:Z:-1" : NULL);
+    jog(z, y + 77, "arrow-down", NULL, tall ? "jog:Z:-1" : NULL);
 
     look_card(GRID_RIGHT, GRID_BODY, GRID_RIGHT_WIDTH, 84);
     for (int i = 0; i < 3; i++) {

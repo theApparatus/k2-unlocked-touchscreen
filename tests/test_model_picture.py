@@ -9,7 +9,7 @@ from unittest import mock
 from PIL import Image, ImageColor, ImageDraw
 
 import test_native_ui
-from screen_look import at
+from screen_look import NEW_LOOK, at
 import test_service
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,12 +19,12 @@ import storage
 from demo_snapshot import preview_case
 from service import PREVIEW_SIZE
 
-CARD = at((103, 19, 573, 279), (96, 12, 448, 468))
+CARD = at((103, 19, 573, 279), (96, 12, 436, 468))
 LABELS_TOP = at(247, 402)
-FILE_CARD = at((103, 19, 455, 380), (96, 12, 448, 281))
-CARD_COLOR = at((0x15, 0x1A, 0x22), (0x1D, 0x20, 0x23))
+FILE_CARD = at((103, 19, 455, 380), (96, 12, 436, 281))
+CARD_COLOR = at((0x15, 0x1A, 0x22), (31, 36, 40))
 PLACEHOLDER_CARD = at((0x30, 0x34, 0x3C), CARD_COLOR)
-MODEL, FILE_MODEL = at((446, 212), (344, 376)), at((328, 337), (344, 258))  # Largest size.
+MODEL, FILE_MODEL = at((446, 212), (336, 376)), at((328, 337), (336, 258))  # Largest size.
 
 
 def luminance(color):
@@ -83,6 +83,8 @@ class ModelPicture(unittest.TestCase):
         area = screen.crop((card[0] + 7, card[1] + 7, card[2] - 7, card[3] - 7))
         pixels, colors, spots = area.load(), [], []
         for y in range(area.height):
+            if NEW_LOOK:  # The card is shaded from top to bottom: its left edge is free.
+                background = screen.getpixel((card[0] + (5 if y < 4 else 1), card[1] + 7 + y))
             for x in range(area.width):
                 if pixels[x, y] != background:
                     colors.append(pixels[x, y])
@@ -125,7 +127,7 @@ class ModelPicture(unittest.TestCase):
                 left, top, right, bottom = image.getchannel("A").getbbox()
                 scale = min(MODEL[0] / (right - left), MODEL[1] / (bottom - top))
                 # model() leaves out the outer 7 pixels of the card.
-                self.assertAlmostEqual(width, (right - left) * scale, delta=at(4, 7))
+                self.assertAlmostEqual(width, (right - left) * scale, delta=at(4, 11))
                 self.assertAlmostEqual(height, (bottom - top) * scale, delta=4)
 
     def test_a_tiny_thumbnail_and_a_solid_background_still_work(self):

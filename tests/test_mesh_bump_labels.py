@@ -5,6 +5,7 @@ import unittest
 from PIL import Image
 
 import test_native_ui
+from screen_look import at
 from test_mesh_palette import LABEL, PLOT, preview_case
 
 
@@ -30,7 +31,7 @@ class MeshBumpLabels(unittest.TestCase):
     def test_button_stays_off_the_mesh_and_other_controls(self):
         items, _ = self.render("mesh", data=preview_case("mesh-bump"))
         (x, y, w, h), = [item["rect"] for item in self.places(items)]
-        self.assertLessEqual(y + h, PLOT[1] - 8)
+        self.assertTrue(at(y + h <= PLOT[1] - 8, y >= PLOT[3] + 8))
         self.assertGreaterEqual(min(w, h), 52)
         for item in items:
             if item not in self.places(items):

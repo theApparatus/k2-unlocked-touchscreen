@@ -39,8 +39,8 @@ static lv_color_t rgb(unsigned value) {
  * bright line along its top edge. */
 static void surface(lv_event_t *event) {
     lv_obj_t *object = lv_event_get_target(event);
-    if (lv_obj_get_height(object) < 40)
-        return;
+    if (lv_obj_get_height(object) < 40 || lv_obj_get_height(object) >= HEIGHT)
+        return; /* Too small to shade, or the whole screen. */
     if (lv_event_get_code(event) == LV_EVENT_DRAW_PART_BEGIN) {
         lv_obj_draw_part_dsc_t *part = lv_event_get_draw_part_dsc(event);
         if (part->part != LV_PART_MAIN || !part->rect_dsc)

@@ -13,7 +13,7 @@ import action_policy
 import gcode_metadata
 import platform_services
 import test_native_ui
-from screen_look import original_look
+from screen_look import NEW_LOOK, at, original_look
 import test_service
 from service import Moonraker
 from PIL import Image
@@ -481,11 +481,14 @@ class NativeFeedback(unittest.TestCase):
                 image = Image.open(self.path / "screen.ppm").convert("RGB")
                 pixels = [
                     (x, y)
-                    for y in range(138, 326)
-                    for x in range(148, 652)
+                    for y in at(range(138, 326), range(188, 260))
+                    for x in at(range(148, 652), range(130, 660))
                     if all(v > 190 for v in image.getpixel((x, y)))
                 ]
                 self.assertTrue(pixels)
+                if NEW_LOOK:  # Text starts at the left, below the title.
+                    self.assertLessEqual(abs(min(x for x, y in pixels) - 144), 6)
+                    continue
                 self.assertLessEqual(
                     abs(
                         (min(x for x, y in pixels) + max(x for x, y in pixels)) / 2
@@ -546,12 +549,12 @@ class NativeFeedback(unittest.TestCase):
             later.crop((150, 136, 650, 326)).tobytes(),
         )
         self.assertEqual(
-            first.crop((140, 75, 660, 120)).tobytes(),
-            later.crop((140, 75, 660, 120)).tobytes(),
+            first.crop(at((140, 75, 660, 120), (124, 16, 676, 80))).tobytes(),
+            later.crop(at((140, 75, 660, 120), (124, 16, 676, 80))).tobytes(),
         )
         self.assertEqual(
-            first.crop((280, 342, 520, 402)).tobytes(),
-            later.crop((280, 342, 520, 402)).tobytes(),
+            first.crop(at((280, 342, 520, 402), (428, 388, 668, 456))).tobytes(),
+            later.crop(at((280, 342, 520, 402), (428, 388, 668, 456))).tobytes(),
         )
 
     def test_add_details_opens_the_affected_slot_editor(self):

@@ -5,7 +5,7 @@ import threading
 from unittest import mock
 
 import test_native_ui
-from screen_look import at
+from screen_look import NEW_LOOK, at
 import test_service
 
 
@@ -203,12 +203,15 @@ class WifiUITests(unittest.TestCase):
     ):
         select = 'wifi_select:{"ssid":"Demo network","secured":true}'
         characters = set()
-        for modifiers in ([], ["key_shift"], ["key_symbols"]):
+        for modifiers in ([], ["key_shift"], ["key_symbols"],
+                          *at((), (["key_symbols", "key_more"],))):
             items, _ = self.render("networks", [select] + modifiers)
             characters.update(
                 i["action"][4:] for i in items if i["action"].startswith("key:")
             )
-            self.assertFalse(any(i["action"] == "key_more" for i in items))
+            # Large keys need a second page of symbols in the new look.
+            self.assertEqual(any(i["action"] == "key_more" for i in items),
+                             NEW_LOOK and "key_symbols" in modifiers)
             for item in items:
                 self.assertGreaterEqual(min(item["rect"][2:]), 52)
         self.assertEqual(characters, {chr(code) for code in range(32, 127)})
@@ -242,14 +245,16 @@ class WifiUITests(unittest.TestCase):
         accent = tuple(
             bytes.fromhex(self.data["prefs"].get("accent", "#3d8bfd").lstrip("#"))
         )
-        borders = [y for y in range(60, 150) if image.getpixel((400, y))
-                   == at((89, 100, 113), (58, 64, 70))]
+        # The outline of the field, or the edges of its card.
+        borders = [y for y in at(range(60, 150), range(0, 95)) if image.getpixel((400, y))
+                   != (5, 6, 7)] if NEW_LOOK else [
+                       y for y in range(60, 150) if image.getpixel((400, y)) == (89, 100, 113)]
         self.assertTrue(borders)
         top, bottom = min(borders), max(borders) + 1
-        self.assertGreaterEqual(bottom - top, eye[3] + 8)
+        self.assertGreaterEqual(bottom - top, eye[3] + at(8, 0))
         self.assertLessEqual(abs((top + bottom) / 2 - (eye[1] + eye[3] / 2)), 1)
         ink = (
-            image.crop((30, top + 2, 350, bottom - 2))
+            image.crop((at(30, 108), top + 2, at(350, 600), bottom - 2))
             .convert("L")
             .point(lambda v: 255 if v > 110 else 0)
             .getbbox()

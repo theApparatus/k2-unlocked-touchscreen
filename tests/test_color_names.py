@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageFont
 
 import test_native_ui
-from screen_look import at
+from screen_look import NEW_LOOK, at
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -170,9 +170,9 @@ class NamedFilamentScreens(unittest.TestCase):
         image = self.screen()
         for item in items:
             if item["action"].startswith("color:"):
-                x, y, *_ = item["rect"]
+                x, y, w, _ = item["rect"]
                 # The light disc around the check, left of the mark itself.
-                marked = image.getpixel((x + at(69, 71), y + 19)) == at((240, 243, 247), (241, 243, 245))
+                marked = image.getpixel(at((x + 69, y + 19), (x + w // 2 - 9, y + 30))) == at((240, 243, 247), (255, 255, 255))
                 expected = item["action"] == "color:FF8000"
                 if item["action"] != "color:FFFFFF":
                     self.assertEqual(marked, expected, item["action"])
@@ -208,10 +208,14 @@ class NamedFilamentScreens(unittest.TestCase):
         self.render("filament", data=data)
         image = self.screen()
         for gap in at(((227, 90, 235, 326), (360, 90, 368, 326), (493, 90, 501, 326)),
-                      ((225, 90, 236, 362), (366, 90, 376, 362), (507, 90, 517, 362))):
+                      ((225, 90, 235, 362), (366, 90, 376, 362), (507, 90, 517, 362))):
             self.assertEqual(len(image.crop(gap).getcolors()), 1)
         # A long material stays on one line, clear of the nozzle marker below it.
-        self.assertEqual(len(image.crop(at((372, 256, 489, 262), (524, 277, 642, 300))).getcolors()), 1)
+        if NEW_LOOK:  # The material under the color name, and only shading below it.
+            below = image.crop((526, 284, 640, 298)).convert("L").getextrema()
+            self.assertLess(below[1] - below[0], 12)
+        else:
+            self.assertEqual(len(image.crop((372, 256, 489, 262)).getcolors()), 1)
 
     def print_start(self, wanted, actual):
         data = copy.deepcopy(self.data)
@@ -224,8 +228,8 @@ class NamedFilamentScreens(unittest.TestCase):
         self.render("file", ["review_mapping"], data=data)
         image = self.screen()
         # An amber header, or a bright frame around the spool.
-        amber = image.getpixel(at((600, 25), (600, 89))) == at((230, 167, 94), (241, 243, 245))
-        mark = image.crop(at((405, 55, 440, 90), (400, 110, 450, 150)))
+        amber = image.getpixel(at((600, 25), (600, 89))) == at((230, 167, 94), (255, 255, 255))
+        mark = image.crop(at((405, 55, 440, 90), (400, 110, 432, 150)))
         return amber, mark.tobytes()
 
     def test_clear_color_mismatch_warns_and_still_starts(self):
@@ -248,7 +252,7 @@ class NamedFilamentScreens(unittest.TestCase):
             for slot, color in zip((s for s in data["slots"] if s["slot"] != "E"), colors):
                 slot["color"] = color
             self.render("file", ["review_mapping", "mapping_pick:0"], data=data)
-            return len(self.screen().crop(at((165, 62, 560, 84), (165, 73, 560, 87))).getcolors(10000)) > 1
+            return len(self.screen().crop(at((165, 62, 560, 84), (100, 380, 600, 460))).getcolors(10000)) > at(1, 60)
 
         dark = ("9A3324", "5C5A1E", "7A4B1E", "4B6120")
         self.assertTrue(note("FF8000", dark))
@@ -266,13 +270,13 @@ class NamedFilamentScreens(unittest.TestCase):
         strip = at((591, 289, 781, 369), (460, 276, 788, 364))
         self.render("home", data=data)
         light = self.screen().crop(dot)
-        self.assertIn(at((0, 0, 0), (241, 243, 245)), [rgb for _, rgb in light.getcolors(1000)])
+        self.assertIn(at((0, 0, 0), (255, 255, 255)), [rgb for _, rgb in light.getcolors(1000)])
         dark = copy.deepcopy(data)
         for slot in dark["slots"]:
             slot["color"] = "0A2989"
         self.render("home", [{"snapshot": dark}], data)
         patched = self.screen()
-        self.assertIn(at((255, 255, 255), (241, 243, 245)), [rgb for _, rgb in patched.crop(dot).getcolors(1000)])
+        self.assertIn(at((255, 255, 255), (255, 255, 255)), [rgb for _, rgb in patched.crop(dot).getcolors(1000)])
         self.render("home", data=dark)
         self.assertEqual(patched.crop(strip).tobytes(),
                          self.screen().crop(strip).tobytes())
@@ -297,8 +301,8 @@ class NamedFilamentScreens(unittest.TestCase):
             for position, (x, y, w, h) in enumerate(samples):
                 self.assertGreater(len(image.crop((x, y + h + 6, x + w, y + h + 28)).getcolors(1000)), 1)
                 if colors[position] != "#d9dfe8":
-                    disc = image.getpixel((x + w - at(28, 31), y + 19))
-                    self.assertEqual(disc == at((240, 243, 247), (241, 243, 245)), position == index)
+                    disc = image.getpixel(at((x + w - 28, y + 19), (x + w // 2 - 9, y + 36)))
+                    self.assertEqual(disc == at((240, 243, 247), (255, 255, 255)), position == index)
 
 
 if __name__ == "__main__":
