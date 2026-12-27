@@ -190,12 +190,27 @@ static void position_front(lv_obj_t *plot, const cJSON *data) {
 static bool overlaps(const lv_area_t *a, const lv_area_t *b) {
     return a->x1 <= b->x2 && b->x1 <= a->x2 && a->y1 <= b->y2 && b->y1 <= a->y2;
 }
+/* Whether the line from a point to its label would run through another label. */
+static bool crosses(lv_point_t from, const lv_area_t *label, const lv_area_t *used, int count) {
+    lv_point_t to = {LV_CLAMP(label->x1 + 8, from.x, label->x2 - 8),
+                     LV_CLAMP(label->y1, from.y, label->y2)};
+    for (int step = 5; step < 16; step++) {
+        lv_point_t at = {from.x + (to.x - from.x) * step / 16,
+                         from.y + (to.y - from.y) * step / 16};
+        lv_area_t spot = {at.x, at.y, at.x, at.y};
+        for (int i = 0; i < count; i++)
+            if (overlaps(&spot, &used[i]))
+                return true;
+    }
+    return false;
+}
 /* Label one extreme, trying places around the point until the label is inside the
  * plot and clear of the areas already used. */
 static void draw_extreme(lv_draw_ctx_t *ctx, const lv_area_t *plot, lv_point_t point,
                          const char *caption, bool above, lv_area_t *used, int *count) {
     lv_point_t size;
-    lv_txt_get_size(&size, caption, &font_ui_15, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const lv_font_t *font = look_on() ? &font_ui_18 : &font_ui_15;
+    lv_txt_get_size(&size, caption, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const int w = size.x + 16, h = size.y + 8, side = w / 2 + 24, up = above ? -1 : 1;
     const lv_point_t offsets[] = {{0, 40 * up},    {side, 26 * up},  {-side, 26 * up},
                                   {0, -40 * up},   {side, -26 * up}, {-side, -26 * up},
@@ -216,6 +231,8 @@ static void draw_extreme(lv_draw_ctx_t *ctx, const lv_area_t *plot, lv_point_t p
         found = _lv_area_is_in(&label, plot, 0);
         for (int k = 0; k < *count; k++)
             found &= !overlaps(&label, &used[k]);
+        if (look_on()) /* Its labels are larger. */
+            found &= !crosses(point, &label, used, *count);
     }
     lv_draw_rect_dsc_t shape;
     lv_draw_rect_dsc_init(&shape);
@@ -242,7 +259,7 @@ static void draw_extreme(lv_draw_ctx_t *ctx, const lv_area_t *plot, lv_point_t p
     lv_draw_rect(ctx, &shape, &label);
     lv_draw_label_dsc_t words;
     lv_draw_label_dsc_init(&words);
-    words.font = &font_ui_15;
+    words.font = font;
     words.color = rgb(0xf0f3f7);
     words.align = LV_TEXT_ALIGN_CENTER;
     lv_area_t inside = {label.x1, label.y1 + 4, label.x2, label.y2};
@@ -388,8 +405,9 @@ lv_obj_t *mesh_front_surface(lv_obj_t *parent, const cJSON *mesh, int x, int y, 
     lv_obj_add_flag(plot, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(plot, draw_mesh, LV_EVENT_ALL, (void *)mesh);
     if (!front_text) {
-        lv_obj_t *label = text(plot, "Front", 0, 0, 52, &font_ui_15, false);
-        lv_obj_set_height(label, 20);
+        lv_obj_t *label =
+            text(plot, "Front", 0, 0, 52, look_on() ? &font_ui_18 : &font_ui_15, false);
+        lv_obj_set_height(label, look_on() ? 24 : 20);
         center(label);
         lv_obj_update_layout(label);
         front_text = lv_snapshot_take(label, LV_IMG_CF_TRUE_COLOR_ALPHA);
@@ -528,7 +546,7 @@ static void stat(lv_obj_t *parent, const char *name, const char *value, int y) {
 #include "look/mesh_page.h"
 void mesh_view(void) {
     if (measuring()) {
-        if (look_waiting("Meshing in progress…", ""))
+        if (look_waiting("Meshing in progress…", look_on() ? "This can't be stopped here." : ""))
             return;
         lv_obj_t *spinner = lv_spinner_create(app.content, 1000, 60);
         lv_obj_set_size(spinner, 58, 58);

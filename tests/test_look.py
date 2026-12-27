@@ -126,19 +126,21 @@ ORIGINALS = {
     "src/ui.c": """finish_object_skip box text icon make_button row settings_item_base settings_item_toggle
         settings_item_selector settings_item_help settings_item_at settings_submenu_pair settings_choices
         ui_header footer scroll_area center_message presentation_dialog tab_row ui_file_tabs modal_frame
-        modal_message number_draw number_key sync_availability navigation printer_status_view ui_render""",
+        modal_message number_draw number_key sync_availability navigation printer_status_view ui_render
+        ui_confirm ui_control_reason""",
     "src/views.c": """colour home_cfs home_spool view_home views_refresh heat_view move_view
         filament_view draw_reel_face filament_reel filament_material_label files_view file_view
         browser_row_create browser_row_content browser_row_bind browser_row_update mapping_view
         mapping_ready display_view objects_view plate_event preview_placeholder views_render
         page_progress edit_view materials_view colors_view tune_view calibration_view mapping_pick
         refill_view refill_group refill_sequence timezone_view history_view software_inventory
-        wifi_networks update_view software_overlay temperature_sheet keyboard_draw software_details review_packages""",
-    "src/print_head.c": "cover_note",
-    "src/mesh.c": "mesh_view bump_button",
-    "src/parts.c": "parts_view group_tabs name_tag",
+        wifi_networks update_view software_overlay temperature_sheet keyboard_draw software_details review_packages
+        browser_refresh_layout hardware_preview_view wifi_view views_overlay firmware_confirmation""",
+    "src/print_head.c": "cover_note from_the_side",
+    "src/mesh.c": "mesh_view bump_button draw_extreme",
+    "src/parts.c": "parts_view group_tabs name_tag draw_landmarks",
     "features/first_run/screens.c": """feature_rows feature_view experimental_view calibration_timeline
-        setup_wait calibration_failure_modal first_run_view""",
+        setup_wait calibration_failure_modal first_run_view first_run_action""",
     "features/bed_screw_adjust/ui/wizard.c": """mesh_review status_view diagram live_label
         bed_screw_wizard_view""",
     "features/cartographer-toggle/cartographer_toggle.c": "cartographer_view cartographer_screen",
@@ -161,8 +163,37 @@ def fingerprints():
     return result
 
 
-def allowed(page, printing, missing, extra):
+# Locked in the new look because the backend would refuse the request anyway.
+REFUSED = {"hardware_preview:apply"}
+ONLY_HERE = {  # Scene: what it adds. The boot firmware is asked about first.
+    "screen Dialogs: Change the boot firmware": {"close", "confirmed", "boot_select:unlocked", "boot_select:creality"},
+    "screen Dialogs: Notice, new spool": {"notice_ack:1"},  # Later
+    "screen First setup: Before calibration": {"first_run:chamber_back"},
+    "screen First setup: Wi-Fi": {"first_run:start"},  # Scan again
+    "screen First setup: Wi-Fi, password": {"first_run:start"},
+    "screen First setup: Wi-Fi, none found": {"first_run:start"},
+    "screen Printer: Heat, heating": {'{"action":"heaters_off"}'},  # Locked by the backend's rule
+    "screen Dialogs: Bed temperature": {'{"action":"heaters_off"}'},
+}
+WITHOUT = {  # Scene: what it leaves out
+    "screen Dialogs: Change the boot firmware": {"route:history"},  # Nothing is being saved yet.
+    # Setup has its own Back, Cancel and Done, and no other pages to go to.
+    "screen First setup: Cartographer": {"route:home", "route:move", "route:files", "route:settings"},
+    # The backend refuses a spool without a material and color.
+    "no-cfs / edit": {"save_slot"},
+    "cfs-empty / edit": {"save_slot"},
+    "screen Filament: Edit spool, no details yet": {"save_slot"},
+}
+
+
+def allowed(name, page, printing, missing, extra):
     """The intended differences. Everything else is a mistake."""
+    extra -= ONLY_HERE.get(name, set())
+    missing -= WITHOUT.get(name, set())
+    if page == "mesh":  # Load and Delete belong to the map on view; see the test below.
+        missing = {action for action in missing if not action.startswith(("mesh:load:", "mesh:delete:"))}
+    if page == "heat" and printing:
+        extra -= {'{"action":"heaters_off"}'}
     if page in ("file", "files"):
         # The list and the open file share one page. Delete belongs to the open file.
         deletes = {action for action in missing | extra if action.startswith("file_delete:")}
@@ -210,10 +241,57 @@ class Look(unittest.TestCase):
                         shown = "file"
                     if "route:materials" in actions:
                         shown = "materials"
-                    missing, extra = allowed(shown, state in ("printing", "paused"), missing, extra)
+                    if "mesh" in (page, data.get("preview", {}).get("page")):
+                        shown = "mesh"
+                    missing, extra = allowed(name, shown, state in ("printing", "paused"), missing, extra)
                 self.assertEqual((sorted(missing), sorted(extra)), ([], []))
+                in_setup = "first_run:cartographer" in actions  # It only keeps the choice.
+                for action in REFUSED & set(before) & set(after) if NEW_LOOK and not in_setup else ():
+                    refused = not data["availability"]["hardware_apply"]["enabled"]
+                    self.assertEqual(after[action], not refused)
+                    before = {**before, action: not refused}
                 self.assertEqual({key: after[key] for key in after if key in before},
                                  {key: before[key] for key in after if key in before})
+
+    @unittest.skipUnless(NEW_LOOK, "For the new look")
+    def test_every_bed_map_can_be_loaded_and_deleted(self):
+        data = preview_case("mesh")
+        profiles, loaded = data["status"]["bed_mesh"]["profiles"], data["status"]["bed_mesh"]["profile_name"]
+        self.assertGreater(len(profiles), 2)
+        for index, name in enumerate(sorted(profiles)):
+            index = list(profiles).index(name)
+            found = controls(render("mesh", data, [f"mesh:preview:{index}"])[0])
+            self.assertTrue(found[f"mesh:delete:{index}"])
+            self.assertEqual(found.get(f"mesh:load:{index}", False), name != loaded)
+
+    @unittest.skipUnless(NEW_LOOK, "For the new look")
+    def test_a_double_tap_never_confirms_what_cannot_be_undone(self):
+        """The second tap at the same place must miss the answer that loses something."""
+        steps = {"cancel_print", "failed_print_cancel", "motor_toggle", "usb_format", "bridge_delete", "reset_spool",
+                 "cancel_edit", "restart:klipper", "restart:firmware", "system_reboot", "update_install", "exclude",
+                 "first_run:skip"}
+        answers = ("confirmed", "update_confirm", "skip_confirm", "first_run:skip_confirm")
+        seen = set()
+        for screen in screens.SCREENS:
+            page, data, actions = screens.prepare(screen)
+            step = actions[-1] if actions else None
+            if screen["bed"] or screen["name"] == "Update question, filament loaded" or not isinstance(step, str) or not (
+                    step in steps or step.startswith(("mesh:delete:", "file_delete:"))):
+                continue
+            with self.subTest(screen=screen["name"]):
+                before = {item["action"]: item["rect"] for item in render(page, data, actions[:-1])[0]}
+                if step not in before:
+                    continue
+                left, top, width, height = before[step]
+                for tap in ((left + a * width // 8, top + b * height // 8) for a in (1, 4, 7) for b in (1, 4, 7)):
+                    items, _ = render(page, data, [*actions[:-1], {"tap": tap}])
+                    chosen = [item["rect"] for item in items if item["action"] in answers
+                              or step == "exclude" and item["action"] == "cancel_print"]
+                    self.assertEqual(len(chosen), 1, tap)
+                    x, y, w, h = chosen[0]
+                    self.assertFalse(x - 8 <= tap[0] < x + w + 8 and y - 8 <= tap[1] < y + h + 8, (tap, chosen))
+                seen.add(step)
+        self.assertEqual(steps - seen, set())
 
     def test_replaced_originals_have_not_changed(self):
         now = fingerprints()
@@ -290,7 +368,8 @@ class Look(unittest.TestCase):
             for item in render(page, data, actions)[0]:
                 x, y, width, height = item.get("touch", (0, 0, 0, 0))
                 left, top, w, h = item["rect"]
-                cut = top + h > 474 or top < 0 or left < 0 or left + w > 800  # Scrolled half out of view.
+                # Scrolled half out of view: less can be touched than there is.
+                cut = top + h > 474 or top < 0 or left < 0 or left + w > 800 or height < h
                 if item["enabled"] and width and not cut and min(width, height) < 76:
                     small.setdefault(re.sub(r"[:{].*", "", item["action"]), (name, width, height))
         self.assertEqual(small, {})

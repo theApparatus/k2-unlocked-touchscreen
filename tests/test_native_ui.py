@@ -119,7 +119,7 @@ class NativeUI(unittest.TestCase):
   unknown=self.motor_fault(where='Where: position not known, moving.',position=[None]*3,direction=None)
   older=copy.deepcopy(unknown);older['status']['motor_control'].pop('last_fault')
   words=self.motor_fault(where='Where: position not known.',position=[None]*3,direction=None)
-  self.assertNotEqual(shown(unknown),shown(older))
+  if not NEW_LOOK: self.assertNotEqual(shown(unknown),shown(older)) # There, every stop has that title.
   self.assertNotEqual(shown(unknown),shown(words))
 
  def test_error_log_offers_the_place_after_a_restart(self):
@@ -628,7 +628,12 @@ while True:
   x,y,w,h=rects['boot_select:creality']
   self.assertGreaterEqual(min(w,h),52)
   self.assertLess(y,rects['route:machine'][1])
-  _,commands=self.render('system',['boot_select:unlocked',{'tap':[x+w//2,y+h//2]}],data=data)
+  tap={'tap':[x+w//2,y+h//2]}
+  if NEW_LOOK: # It asks first, and Cancel changes nothing.
+   for answer in ([],['close']):
+    _,commands=self.render('system',[tap,*answer],data=data)
+    self.assertEqual(commands,[])
+  _,commands=self.render('system',['boot_select:unlocked',tap,*at([],['confirmed'])],data=data)
   self.assertEqual(commands,[{'action':'boot_set','id':'creality'}])
   help_items,commands=self.render('system',['boot_help'],data=data)
   self.assertIn('close',[i['action'] for i in help_items])
@@ -643,11 +648,11 @@ while True:
    data['status']['print_stats']['state']=state
    data['status']['motor_control']={'motor_ready':False}
    data['status']['configfile']={'save_config_pending':True}
-   _,commands=self.render('system',['boot_select:creality'],data=data)
+   _,commands=self.render('system',['boot_select:creality',*at([],['confirmed'])],data=data)
    self.assertEqual(commands,[{'action':'boot_set','id':'creality'}])
   data['connected']=False
   data['status']['webhooks']['state']='shutdown'
-  _,commands=self.render('system',['boot_select:creality'],data=data)
+  _,commands=self.render('system',['boot_select:creality',*at([],['confirmed'])],data=data)
   self.assertEqual(commands,[{'action':'boot_set','id':'creality'}])
 
  def test_boot_saving_sidebar_clears_on_verified_snapshot(self):
@@ -716,7 +721,7 @@ while True:
     def tap(choice):
      x,y,w,h=rects[f'{prefix}:{choice}']
      return {'tap':[x+w//2,y+h//2]}
-    actions=[tap(selected),tap(previous)]
+    actions=[tap(selected),*(['confirmed'] if NEW_LOOK and key=='boot_firmware' else []),tap(previous)]
     items,commands=self.render(page,actions,data=data)
     self.assertEqual(commands,[{'action':command,'id':selected}])
     self.assertFalse(any(item['action'].startswith(prefix+':') for item in items))
@@ -2449,7 +2454,7 @@ while True:
   tile=next(i['rect'] for i in items if i['action']=='home_filament_strip')
   x,y,w,h=tile
   with Image.open(self.path/'screen.ppm') as picture:
-   words=at((x+50,y+2,x+w-3,y+23),(x+90,y+2,x+w-3,y+10))
+   words=at((x+50,y+2,x+w-3,y+23),(x+90,y+2,x+w-3,y+8))
    header=picture.crop(words).tobytes()
    sidebar=picture.crop((0,370,84,480)).tobytes()
   busy=demo_snapshot.preview_case('cfs-loading-home')
@@ -2471,7 +2476,7 @@ while True:
   self.assertEqual(commands,[])
   items,commands=self.render('mesh',['mesh:delete:1','confirmed'],data)
   self.assertEqual(commands,[{'action':'mesh_profile','operation':'delete','name':'PLA 60C','confirm':True}])
-  self.assertEqual(len([i for i in items if i['action'].startswith('mesh:delete:')]),2)
+  self.assertEqual(len([i for i in items if i['action'].startswith(at('mesh:delete:','mesh:preview:'))]),2)
   data=demo_snapshot.preview_case('mesh-printing')
   items,commands=self.render('mesh',['mesh:save','mesh:load:1','mesh:delete:1','confirmed'],data)
   self.assertEqual(commands,[])
@@ -2497,14 +2502,14 @@ while True:
   self.assertEqual(len(edits),1)
   self.assertEqual(edits[0]['action'],'mesh:rename:1')
   self.assertLess(edits[0]['rect'][1],150)
-  self.assert_rect(items,'mesh:preview:1',at([530,327,128,64],[512,184,124,84]))
+  self.assert_rect(items,'mesh:preview:1',at([530,327,128,64],[512,184,264,84]))
   loads=[i for i in items if i['action']=='mesh:load:1']
-  places=at([[717,90,52,52],[658,327,52,64]],[[344,88,76,64],[636,184,76,84]])
+  places=at([[717,90,52,52],[658,327,52,64]],[[624,376,76,92]])
   self.assertEqual(len(loads),len(places))
   for item,want in zip(loads,places):
    for got,expected in zip(item['rect'],want): self.assertLessEqual(abs(got-expected),1)
-  self.assertEqual(edits[0]['rect'][1:],at([loads[0]['rect'][1],52,52],loads[0]['rect'][1:]))
-  self.assert_rect(items,'mesh:delete:1',at([710,327,52,64],[712,184,76,84]))
+  self.assertEqual(edits[0]['rect'][1:],at([loads[0]['rect'][1],52,52],[88,76,64]))
+  self.assert_rect(items,'mesh:delete:1',at([710,327,52,64],[536,376,76,92]))
 
  def test_mesh_selection_changes_rendered_surface_without_loading(self):
   import sys
@@ -2584,10 +2589,10 @@ while True:
   drag=[{'queue_touch':[650,y,True]} for y in (430,410,390,370,350)]
   drag.append({'queue_touch':[650,350,False]})
   items,_=self.render('mesh',drag,data)
-  before=next(i['rect'][1] for i in items if i['action']=='mesh:delete:0')
+  before=next(i['rect'][1] for i in items if i['action']==at('mesh:delete:0','mesh:preview:0'))
   for action in ('mesh:preview:3','mesh:load:3','mesh:rename:3'):
    items,_=self.render('mesh',drag+[action],data)
-   after=next(i['rect'][1] for i in items if i['action']=='mesh:delete:0')
+   after=next(i['rect'][1] for i in items if i['action']==at('mesh:delete:0','mesh:preview:0'))
    self.assertEqual(after,before)
 
  def test_empty_mesh_has_one_probe_action_or_idle_instruction(self):
@@ -2609,20 +2614,21 @@ while True:
    with self.subTest(case=case):
     data=demo_snapshot.preview_case(case)
     items,commands=self.render('mesh',data=data)
-    self.assertEqual(len([i for i in items if i['action'].startswith('mesh:delete:')]),count)
+    self.assertEqual(len([i for i in items if i['action'].startswith(at('mesh:delete:','mesh:preview:'))]),count)
     self.assertFalse(any(i['action']=='mesh_reset' for i in items))
     self.assertEqual(commands,[])
   data=demo_snapshot.preview_case('mesh')
   profile=next(iter(data['status']['bed_mesh']['profiles'].values()))
   data['status']['bed_mesh']['profiles']={str(n):profile for n in range(20)}
   items,_=self.render('mesh',data=data)
-  self.assertEqual(len([i for i in items if i['action'].startswith('mesh:delete:')]),20)
+  self.assertEqual(len([i for i in items if i['action'].startswith(at('mesh:delete:','mesh:preview:'))]),20)
+  if NEW_LOOK: items,_=self.render('mesh',['mesh:preview:19'],data=data)
   self.assertTrue(any(i['action']=='mesh:delete:19' for i in items))
-  before=next(i['rect'][1] for i in items if i['action']=='mesh:delete:0')
+  before=next(i['rect'][1] for i in items if i['action']==at('mesh:delete:0','mesh:preview:0'))
   drag=[{'queue_touch':[650,y,True]} for y in at((430,410,390,370,350),(340,320,300,280,260))]
   drag.append({'queue_touch':[650,at(350,260),False]})
   items,commands=self.render('mesh',drag,data)
-  after=next(i['rect'][1] for i in items if i['action']=='mesh:delete:0')
+  after=next(i['rect'][1] for i in items if i['action']==at('mesh:delete:0','mesh:preview:0'))
   self.assertLess(after,before)
   self.assertEqual(commands,[])
 
@@ -3230,7 +3236,7 @@ while True:
   data=copy.deepcopy(self.data);data['status']['k2_cfs'].update(fitted=False,active_slot=None)
   data['cfs_units']=0
   items,_=self.render('filament',data=data)
-  self.assert_rect(items,'edit_slot',at([103,110,673,247],[272,88,340,276]))
+  self.assert_rect(items,'edit_slot',at([103,110,673,247],[96,88,692,276]))
   self.assertFalse(any(item['action'] in ('load','unload') for item in items))
   edited,commands=self.render('filament',['edit_slot'],data)
   self.assertTrue(any(item['action']=='draft_temperature' for item in edited))

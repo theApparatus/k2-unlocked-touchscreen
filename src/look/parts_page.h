@@ -61,6 +61,11 @@ static bool look_parts(void) {
         lv_obj_t *row =
             button_fixed(list, "", 0, y, GRID_HALF, height, action, !strcmp(id, selected));
         look_placed(row);
+        if (!strcmp(id, selected)) {
+            char key[80];
+            snprintf(key, sizeof(key), "parts %s", id);
+            look_keep_visible(row, key);
+        }
         lv_obj_set_style_border_width(row, 0, 0);
         lv_obj_set_ext_click_area(row, 4);
         state_icon(row, part, state_of(id), 20, (height - ICON) / 2);

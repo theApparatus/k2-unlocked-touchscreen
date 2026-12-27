@@ -217,12 +217,13 @@ static int text_lines(const lv_font_t *font, const char *value, int width) {
 
 /* Small notes in the drawings grow as far as they still take the same lines. */
 const lv_font_t *look_font(const lv_font_t *font, const char *value, int width) {
-    static const lv_font_t *const sizes[] = {&font_ui_12, &font_ui_13, &font_ui_14,
-                                             &font_ui_15, &font_ui_16, &font_ui_17};
-    int now = 0, best = 4;
-    while (now < 4 && sizes[now] != font)
+    static const lv_font_t *const sizes[] = {&font_ui_12, &font_ui_13, &font_ui_14, &font_ui_15,
+                                             &font_ui_16, &font_ui_17, &font_ui_18};
+    int now = 0, best = 6;
+    while (now < 6 && sizes[now] != font)
         now++;
-    if (strcmp(app.route, "parts") || now == 4 || !value || !*value)
+    if ((strcmp(app.route, "parts") && strcmp(app.route, "printer_status")) || now == 6 || !value ||
+        !*value)
         return font;
     value = look_words(value);
     int lines = text_lines(font, value, width);
@@ -319,6 +320,22 @@ static void enlarge(lv_obj_t *button) {
         }
 }
 
+static bool in_dialog(lv_obj_t *object) {
+    for (; object; object = lv_obj_get_parent(object))
+        if (app.overlay && object == app.overlay)
+            return true;
+    return false;
+}
+
+/* A locked answer in a dialog: words that can still be read, in an outline. */
+static void hollow(lv_obj_t *button) {
+    lv_obj_set_style_bg_color(button, rgb(LOOK_PANEL), LV_STATE_DISABLED);
+    lv_obj_set_style_opa(button, LV_OPA_COVER, LV_STATE_DISABLED);
+    lv_obj_set_style_outline_width(button, 2, LV_STATE_DISABLED);
+    lv_obj_set_style_outline_pad(button, -2, LV_STATE_DISABLED);
+    lv_obj_set_style_outline_color(button, rgb(LOOK_OFF), LV_STATE_DISABLED);
+}
+
 static void fill(lv_obj_t *button, lv_color_t color) {
     lv_obj_set_style_bg_color(button, color, 0);
     lv_obj_set_style_border_color(button, color, 0);
@@ -328,6 +345,8 @@ static void fill(lv_obj_t *button, lv_color_t color) {
         /* Fading dark words on a light button would make them unreadable. */
         lv_obj_set_style_opa(button, 140, LV_STATE_DISABLED);
         lv_obj_set_style_bg_color(button, rgb(LOOK_PANEL), LV_STATE_DISABLED);
+        if (in_dialog(button))
+            hollow(button);
     }
     lv_obj_set_style_bg_color(button, lv_color_mix(lv_color_white(), color, 90), LV_STATE_PRESSED);
     lv_obj_set_style_border_color(button, lv_color_mix(lv_color_white(), color, 90),
@@ -341,7 +360,10 @@ void look_blocked(lv_obj_t *button) {
     if (lv_obj_get_local_style_prop(button, LV_STYLE_BG_COLOR, &locked,
                                     LV_PART_MAIN | LV_STATE_DISABLED) != LV_RES_OK)
         return;
-    lv_color_t ink = rgb(lv_obj_has_state(button, LV_STATE_DISABLED) ? LOOK_LIGHT : LOOK_BACK);
+    bool blocked = lv_obj_has_state(button, LV_STATE_DISABLED);
+    lv_color_t ink = rgb(blocked ? in_dialog(button) ? LOOK_GRAY : LOOK_LIGHT
+                         : light(lv_obj_get_style_bg_color(button, 0)) ? LOOK_BACK
+                                                                       : LOOK_LIGHT);
     for (unsigned i = 0; i < lv_obj_get_child_cnt(button); i++) {
         lv_obj_t *child = lv_obj_get_child(button, i);
         lv_color_t now = lv_obj_check_type(child, &lv_img_class)
@@ -352,10 +374,22 @@ void look_blocked(lv_obj_t *button) {
     }
 }
 
+/* What cannot be undone looks different from every other button, whatever the
+ * colors are: black with a white outline. It is never the bright one. */
+void look_loses(lv_obj_t *button) {
+    fill(button, rgb(LOOK_BACK));
+    outline(button);
+    lv_obj_set_style_opa(button, 140, LV_STATE_DISABLED);
+    if (in_dialog(button))
+        hollow(button);
+}
+
 /* Words at the right end of a page's title. */
 void look_header_note(lv_obj_t *label) {
     lv_obj_add_flag(label, PLACED);
     lv_obj_set_x(label, GRID_WIDTH - 20 - lv_obj_get_style_width(label, 0));
+    lv_obj_set_style_text_font(label, &font_ui_18, 0);
+    lv_obj_set_y(label, GRID_TOP + (GRID_HEAD - font_ui_18.line_height) / 2);
 }
 
 void look_button(lv_obj_t *button, const char *action, bool selected) {
@@ -488,6 +522,8 @@ lv_obj_t *look_tile(const char *icon, const char *label, int x, int y, int width
     lv_obj_set_style_border_width(tile, 0, 0);
     lv_obj_add_flag(tile, PLACED);
     lv_obj_set_ext_click_area(tile, 4);
+    if (kind == TILE_LOSES)
+        look_loses(tile);
     bool two_lines = height >= 80;
     if (icon)
         look_symbol(tile, icon, width / 2, two_lines ? height / 2 - 12 : height / 2, 38,
@@ -558,6 +594,8 @@ lv_obj_t *look_bar(lv_obj_t *parent, int x, int y, int width, int percent) {
 /* The strip at the top. Its x position follows the content area. */
 static lv_obj_t *strip(int height) {
     int offset = lv_obj_get_style_x(app.content, 0);
+    if (look_in_setup())
+        return look_card(WIZARD_LEFT - offset, GRID_TOP, WIZARD_WIDTH, height);
     return look_card(GRID_LEFT - offset, GRID_TOP, GRID_WIDTH, height);
 }
 
@@ -582,6 +620,8 @@ bool look_header(const char *title) {
     look_symbol(back, "back", 32, 28, 34, LOOK_LIGHT);
     look_text(bar, title, 76, (height - font_ui_25.line_height) / 2, GRID_WIDTH - 92, &font_ui_25,
               LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    if (look_in_setup()) /* Still the fifth of its six steps. */
+        look_step_marks(bar, WIZARD_WIDTH - 22, height / 2, 4, 6);
     return true;
 }
 
@@ -614,8 +654,10 @@ bool look_tabs(const char *items[][3], int count, const char *selected, bool con
         lv_obj_set_style_opa(tab, LV_OPA_COVER, LV_STATE_DISABLED);
         const char *symbol = control && !strcmp(item[0], "filament") && !B("status.k2_cfs.fitted")
                                  ? "disc-3"
-                             : browser && !i ? "model"
-                                             : item[2];
+                             : !strcmp(item[0], "hardware") ? "chip"
+                             : !strcmp(item[0], "system")   ? "information"
+                             : browser && !i                ? "model"
+                                                            : item[2];
         unsigned color = blocked ? LOOK_OFF : active ? LOOK_LIGHT : LOOK_GRAY;
         lv_point_t name = {0, 0};
         if (active || names)
@@ -639,11 +681,35 @@ bool look_tabs(const char *items[][3], int count, const char *selected, bool con
 
 /* ---- Navigation ---- */
 
+static const char *status_word(const char *caption) {
+    static const char *const words[][2] = {
+#define STATUS_WORD(caption, word) {caption, word},
+#include "icons.def"
+#undef STATUS_WORD
+    };
+    for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+        if (!strcmp(words[i][0], caption))
+            return words[i][1];
+    return caption;
+}
+
+/* The page that a page opened from there belongs to; -1 for all others. */
+static int nav_owner(void) {
+    return starts(app.route, "refill")                                     ? 1
+           : !strcmp(app.route, "history") || !strcmp(app.route, "errors") ? 0
+                                                                           : -1;
+}
+
 /* navigation() has already chosen the pages, locks, status and its target. This
  * only redraws what it made: four pages, then at most one status. */
 void look_nav(void) {
     if (!app.nav)
         return;
+    if (look_in_setup()) { /* Setup has no other pages to go to, only its own Back. */
+        lv_obj_del(app.nav);
+        app.nav = NULL;
+        return;
+    }
     lv_obj_set_style_border_width(app.nav, 0, 0);
     lv_obj_set_style_bg_color(app.nav, rgb(LOOK_BACK), 0);
     lv_obj_set_style_bg_opa(app.nav, LV_OPA_COVER, 0);
@@ -652,7 +718,8 @@ void look_nav(void) {
                                         "nav-settings"};
     for (unsigned i = 0; i < 4 && i < lv_obj_get_child_cnt(app.nav); i++) {
         lv_obj_t *page = lv_obj_get_child(app.nav, i);
-        bool open = lv_obj_get_style_bg_opa(page, 0) > 0;
+        bool open = nav_owner() < 0 ? lv_obj_get_style_bg_opa(page, 0) > 0 : nav_owner() == (int)i;
+        lv_obj_set_style_bg_opa(page, open ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         bool locked = lv_obj_has_state(page, LV_STATE_DISABLED);
         lv_obj_set_pos(page, 10, 12 + i * 84);
         lv_obj_set_size(page, 64, 64);
@@ -700,9 +767,12 @@ void look_nav(void) {
         if (!strcmp(lv_label_get_text(caption), "Brushing\nnozzle"))
             look_symbol(status, "brush", 38, 26, 32, LOOK_LIGHT);
     }
-    lv_obj_set_pos(caption, 0, 54);
-    lv_obj_set_size(caption, 76, 44);
-    lv_obj_set_style_text_font(caption, problem ? &font_ui_13 : &font_ui_15, 0);
+    lv_label_set_long_mode(caption, LV_LABEL_LONG_CLIP); /* Brings back a shortened text. */
+    const char *word = status_word(lv_label_get_text(caption));
+    lv_obj_set_style_text_font(caption, &font_ui_18, 0);
+    lv_obj_set_pos(caption, 0, 58);
+    lv_obj_set_size(caption, 76, font_ui_18.line_height);
+    lv_label_set_text(caption, word);
 }
 
 /* The open file is shown beside the list, which needs its small pictures and
@@ -716,9 +786,16 @@ const char *look_visible_page(const char *route) {
 /* Pages without their own layout were drawn 674 wide. */
 enum { ORIGINAL_WIDTH = 674 };
 
+/* First setup opens one page of the settings, which has no navigation then. */
+bool look_in_setup(void) {
+    return !strcmp(app.route, "cartographer") && app.history_count &&
+           !strcmp(app.history[app.history_count - 1], "first_run");
+}
+
 void look_place(void) {
-    lv_obj_set_pos(app.content, GRID_LEFT, 0);
-    lv_obj_set_size(app.content, WIDTH - GRID_LEFT, HEIGHT);
+    int left = look_in_setup() ? WIZARD_LEFT : GRID_LEFT;
+    lv_obj_set_pos(app.content, left, 0);
+    lv_obj_set_size(app.content, WIDTH - left, HEIGHT);
 }
 
 static int stretched(int value) {
@@ -765,7 +842,26 @@ static void stretch(lv_obj_t *parent) {
     }
 }
 
+/* A newly chosen row is moved into view. After that the list stays where the
+ * finger leaves it, although the page may be drawn again. */
+static struct {
+    lv_obj_t *row;
+    char key[120];
+} keep;
+
+void look_keep_visible(lv_obj_t *row, const char *key) {
+    if (!strcmp(keep.key, key))
+        return;
+    snprintf(keep.key, sizeof(keep.key), "%s", key);
+    keep.row = row;
+}
+
 void look_finish(void) {
+    if (keep.row) {
+        lv_obj_update_layout(app.content);
+        lv_obj_scroll_to_view(keep.row, LV_ANIM_OFF);
+    }
+    keep.row = NULL;
     /* A page with its own layout starts at the screen's corner. */
     if (lv_obj_get_style_x(app.content, 0) != GRID_LEFT)
         return;
@@ -806,6 +902,22 @@ static lv_obj_t *status_picture(const char *name, int x, int y, int width, int h
     char path[1400];
     snprintf(path, sizeof(path), "%s/%s.png", app.assets, name);
     return ui_image_fit(app.content, path, x, y, width, height);
+}
+
+/* Klipper's own message is shown as it is, under a title that says what happened. */
+const char *look_fault_title(const char *title, bool klipper, bool restart) {
+    return restart                                           ? "Restart failed"
+           : !klipper                                        ? title
+           : !strcmp(S("status.webhooks.state"), "shutdown") ? "Printer stopped"
+                                                             : "Printer error";
+}
+
+/* Hardware settings are kept until setup applies them, or sent right away. Then
+ * the button follows the backend's own answer for that request. */
+const char *look_lock(const char *action) {
+    return !strcmp(action, "hardware_preview:apply") && !look_in_setup()
+               ? "{\"action\":\"hardware_apply\"}"
+               : action;
 }
 
 /* The bright form of a card, for faults. */
@@ -914,7 +1026,13 @@ bool look_status(const StatusScreen *screen) {
         /* The overlays belong to a 271 pixel picture at (-3, 71). */
         int left = GRID_LEFT + (size - 264) / 2 + 3, top = GRID_BODY + (size - 264) / 2 - 71;
         status_picture("status-printer-base", left - 3, top + 71, 264, 264);
-        if (screen->overlay)
+        /* A broken chain only where the connection is the problem. */
+        const char *state = S("status.webhooks.state");
+        bool cable = presentation_cable_fault();
+        if (screen->overlay && !cable && !strcmp(screen->overlay, "status-connection-overlay") &&
+            (!strcmp(state, "error") || !strcmp(state, "shutdown")))
+            look_symbol(app.content, "warning", left + 132, top + 71 + 142, 72, LOOK_LIGHT);
+        else if (screen->overlay)
             status_picture(screen->overlay, left + screen->overlay_x * 264 / 271,
                            top + 2 + (screen->overlay_y - 12) * 264 / 271,
                            screen->overlay_width * 264 / 271, screen->overlay_height * 264 / 271);
@@ -961,7 +1079,10 @@ bool look_status(const StatusScreen *screen) {
         status_action(screen->secondary_label, screen->secondary_action, three ? 6 : 4, false);
         status_action(screen->tertiary_label, screen->tertiary_action, 4, false);
     }
-    status_action(screen->primary_label, screen->primary_action, 2, !screen->no_main_button);
+    /* Stopping is always possible, but it is not the next step. */
+    bool main = !screen->no_main_button &&
+                !(screen->primary_action && !strcmp(screen->primary_action, "brush:CANCEL"));
+    status_action(screen->primary_label, screen->primary_action, 2, main);
     return true;
 }
 
@@ -978,7 +1099,10 @@ bool look_progress_screen(const char *title, const PresentationPolicy *policy) {
         return true;
     if (complete || stage == PRESENTATION_PACKAGE_UPDATE || stage == PRESENTATION_FIRMWARE_UPDATE) {
         status_picture("status-printer-base", 32, 90, 300, 300);
-        status_picture("package-delivery-136", 111, 234, 144, 83);
+        if (complete)
+            look_symbol(app.content, "check", 182, 262, 72, LOOK_LIGHT);
+        else
+            status_picture("package-delivery-136", 111, 234, 144, 83);
     } else {
         status_picture("status-touchscreen-base", 27, 148, 310, 183);
         status_picture("status-connection-overlay", 118, 204, 128, 72);

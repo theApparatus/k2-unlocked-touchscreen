@@ -28,6 +28,20 @@ SAY("Make sure the chamber is empty and the selected hardware is installed. Your
     "Make sure the chamber is empty and the selected hardware is installed. The chosen features "
     "and hardware are applied, and Klipper restarts before calibration.")
 
+/* One name for each thing */
+SAY("Z tilt Adjust", "Z tilt")
+SAY("Bed Screw Adjust (Beta)", "Bed screws (beta)")
+SAY("Bed screw adjustment", "Bed screws")
+SAY("Firmware restart", "Restart firmware")
+SAY("Reboot system", "Reboot printer")
+SAY("Microswiss FlowTech Hotend", "Micro Swiss FlowTech hotend")
+SAY_PART("Microswiss FlowTech", "Micro Swiss FlowTech")
+SAY_PART("Select filament", "Choose filament")
+SAY("Display & appearance", "Display")
+SAY("Light & idle timers", "Screen and idle timers")
+SAY("CFS preferences", "CFS settings")
+SAY("CFS preferences require a connected CFS.", "These settings need a connected CFS.")
+
 /* Finding a place in the printer */
 SAY("Show me where", "Find on printer")
 SAY_PART("Nobody has confirmed where it is yet.", "Location not confirmed.")
@@ -46,7 +60,16 @@ SAY("Trying to reconnect…", "Reconnecting…")
 SAY("Please wait…", "Working…")
 
 /* Prints */
-SAY("Cancel this print?", "Stop this print? It cannot be resumed afterward.")
+SAY("Cancel this print?", "It cannot be resumed afterward.")
+SAY("Stop this print? It cannot be resumed afterward.", "It cannot be resumed afterward.")
+SAY("Cancel print", "Stop print")
+SAY("Erase every file on the connected USB drive?", "Erases every file on the USB drive.")
+SAY("Discard unsaved filament changes?", "The changed filament details are not saved.")
+SAY("Join this open Wi-Fi network?", "The network is open: it has no password.")
+SAY("Save pending calibration changes without restarting Klipper?",
+    "Saves the new calibration values. Klipper does not restart.")
+SAY("Make sure the bed is clean and the build plate is installed. Start calibration?",
+    "Make sure the bed is clean and the build plate is installed.")
 SAY("Cancelling adjustment", "Canceling adjustment")
 SAY("No finalized timelapses", "No time-lapse videos")
 SAY_PART("Oh-oh… It looks like filament isn't extruding as expected. Check whether the nozzle or "
@@ -64,7 +87,8 @@ SAY("Bed mesh", "Bed map")
 SAY("No mesh loaded", "No bed map loaded")
 SAY("No saved profiles", "No saved maps")
 SAY("Load a saved profile or probe the bed.", "Load a saved map or probe the bed.")
-SAY("Meshing in progress…", "Probing the bed…")
+SAY("Meshing in progress…", "Probing the bed")
+SAY("Bed debris detected", "Bed blocked")
 SAY("Delete mesh profile?", "Delete bed map?")
 SAY_PART(" from the saved profiles.", " from the saved maps.")
 SAY("Rename mesh profile", "Rename bed map")
@@ -75,13 +99,15 @@ SAY("Probe the bed to create your first mesh.", "Probe the bed to create the fir
 
 /* Filament */
 SAY("Choose the material and colour.", "Choose the material and color.")
-SAY_PART("Has Unload failed already? Then choose Release filament.",
-         "If Unload has already failed, choose Release filament.")
-SAY("Filament stuck? Use this if Unload fails", "For stuck filament, if Unload fails")
-SAY("Filament stuck?\nUse this if Unload fails", "For stuck filament,\nif Unload fails")
+SAY("Use Release filament only if Unload fails. You may need to pull the filament out by hand.\n\n"
+    "Has Unload failed already? Then choose Release filament.",
+    "Use Release filament only if Unload fails. The filament may have to be pulled out by hand.")
+SAY("Filament stuck? Use this if Unload fails", "Release filament")
+SAY("Filament stuck?\nUse this if Unload fails", "Release filament")
 SAY_PART("Heater is off. Plastic hard? Tap Reheat.", "Heater is off.\nPlastic hard: tap Reheat.")
 
 SAY("Hands clear?", "Hands out first")
+SAY("Keep your hands out.", "Keep hands out.\nThis can't be stopped here.")
 
 /* Hardware */
 SAY_PART("Please check Klipper logs for details.", "Check the Klipper logs for details.")
@@ -116,7 +142,14 @@ SAY_PART("Installing the full firmware will restart your printer.",
 SAY_PART("\nYou can now eject the USB drive.", "\nThe USB drive can now be ejected.")
 SAY("You can remove the USB drive.", "The USB drive can be removed.")
 
+SAY("USB drive not mounted", "USB drive not readable")
+SAY("Connect a mounted USB drive to use storage actions.", "Format it or try another drive.")
+
 /* Network and services */
+SAY("Connecting to Wi-Fi", "Connecting…")
+SAY_PART("Connecting to ", "")
+SAY("Scanning available networks", "Scanning for networks")
+SAY("Scanning available networks…", "Scanning for networks")
 SAY("Turn on Creality Print to connect to this printer from a computer on the same local "
     "network.\n\nYou can print locally without a Creality Cloud account.",
     "Turn on Creality Print to connect to this printer from a computer on the same local "

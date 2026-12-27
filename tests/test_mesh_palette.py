@@ -42,7 +42,7 @@ class MeshPalette(unittest.TestCase):
         self.render("mesh", data=preview_case("mesh"))
         image = self.screen()
         # Thirty-two steps across the 196-pixel legend.
-        steps = [luminance(image.getpixel(at((216 + 196 * i // 32 + 2, 414), (270 + 326 * i // 32 + 2, 406)))) for i in range(32)]
+        steps = [luminance(image.getpixel(at((216 + 196 * i // 32 + 2, 414), (114 + 392 * i // 32 + 2, 424)))) for i in range(32)]
         self.assertTrue(all(a < b for a, b in zip(steps, steps[1:])), steps)
         self.assertGreater((steps[-1] + .05) / (steps[0] + .05), 3)
 

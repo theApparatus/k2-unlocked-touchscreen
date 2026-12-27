@@ -141,8 +141,8 @@ static lv_obj_t *draw_landmarks(lv_obj_t *parent, int x, int y, int size) {
         lv_obj_set_style_bg_color(shape, lv_color_hex(0x343946), 0);
         lv_obj_set_style_border_color(shape, lv_color_hex(0xe4e6ec), 0);
         lv_obj_set_style_border_width(shape, 2, 0);
-        lv_obj_t *name = text(picture, jstr(part, "name", ""), (a.x + b.x) / 2 - 30, a.y - 17, 60,
-                              &font_ui_13, false);
+        lv_obj_t *name = text(picture, jstr(part, "name", ""), (a.x + b.x) / 2 - 30,
+                              a.y - (look_on() ? 23 : 17), 60, &font_ui_13, false);
         lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
     }
     return picture;

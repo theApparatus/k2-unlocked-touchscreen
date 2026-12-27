@@ -11,7 +11,7 @@
 /* A tile or dialog button that shares its row with the others. */
 #define IN_ROW LV_OBJ_FLAG_USER_4
 #define MAIN_TILE LV_OBJ_FLAG_USER_2
-enum { MARGIN = 12, DIALOG_BUTTON = 68, RIGHT_EDGE = GRID_LEFT + GRID_WIDTH };
+enum { MARGIN = 12, DIALOG_BUTTON = 68, ANSWER_ICON = 38, RIGHT_EDGE = GRID_LEFT + GRID_WIDTH };
 
 static bool same(const char *a, const char *b) {
     return a && b && !strcmp(a, b);
@@ -52,7 +52,7 @@ static int origin(void) {
 
 /* Guided steps use the whole width, because the navigation is hidden. */
 static bool guided(void) {
-    return !strcmp(app.route, "first_run") || !strcmp(app.route, "bed_screw");
+    return !strcmp(app.route, "first_run") || !strcmp(app.route, "bed_screw") || look_in_setup();
 }
 
 /* ---- Icons for what a row, tile or message is about ---- */
@@ -79,6 +79,8 @@ static const char *tile_icon(const char *label, const char *action) {
         return "back";
     if (same(label, "Cancel") || same(label, "Close"))
         return "close";
+    if (same(label, "Save"))
+        return "save";
     for (unsigned i = 0; action && i < sizeof(icons) / sizeof(icons[0]); i++)
         if (starts(action, icons[i][0]))
             return icons[i][1];
@@ -231,9 +233,17 @@ static lv_obj_t *setting(lv_obj_t *parent, int x, int y, int width, const Settin
         end += 60;
     }
     if (item->pending) {
-        look_symbol(row, "pending", end + 24, LOOK_ROW / 2, 24, LOOK_GRAY);
-        end += 40;
+        int words = width_of("Not applied", &font_ui_18) + 2;
+        bool fits = end + 16 + words <= room;
+        if (fits)
+            look_text(row, "Not applied", end + 16, (LOOK_ROW - font_ui_18.line_height) / 2, words,
+                      &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+        else
+            look_symbol(row, "pending", end + 24, LOOK_ROW / 2, 24, LOOK_GRAY);
+        end += fits ? words + 16 : 40;
     }
+    if (value && !*value)
+        value = "—";
     if (value && (leads || item->kind == SETTINGS_ITEM_VALUE)) {
         const lv_font_t *font = look_fitting(value, right - end - 16, leads ? 20 : 22);
         look_text(row, value, end + 16, (LOOK_ROW - font->line_height) / 2, right - end - 16, font,
@@ -243,7 +253,7 @@ static lv_obj_t *setting(lv_obj_t *parent, int x, int y, int width, const Settin
 }
 
 lv_obj_t *look_setting(lv_obj_t *parent, int y, const SettingsItem *item) {
-    return setting(parent, 0, y, GRID_WIDTH, item);
+    return setting(parent, 0, y, guided() ? WIZARD_WIDTH : GRID_WIDTH, item);
 }
 
 bool look_setting_pair(lv_obj_t *parent, int y, const SettingsItem *left,
@@ -348,8 +358,10 @@ static void place_row(lv_obj_t *parent) {
     int wanted[8], sum = 0;
     for (int i = 0; i < count; i++) {
         const char *words = lv_label_get_text(lv_obj_get_child(shown[i], 0));
+        int symbol = lv_obj_get_child_cnt(shown[i]) > 1 ? ANSWER_ICON : 0;
         /* One button does not have to fill the dialog. */
-        wanted[i] = LV_MAX(width_of(words, &font_ui_22) + 40, total / LV_MAX(count, 2) * 7 / 10);
+        wanted[i] =
+            LV_MAX(width_of(words, &font_ui_22) + symbol + 40, total / LV_MAX(count, 2) * 7 / 10);
         sum += wanted[i];
     }
     int spare = count == 1 ? 0 : (total - sum) / LV_MAX(count, 1);
@@ -364,11 +376,59 @@ static void place_row(lv_obj_t *parent) {
         lv_obj_set_x(shown[i], x);
         lv_obj_set_width(shown[i], width);
         lv_obj_set_ext_click_area(shown[i], 5);
-        lv_obj_set_width(label, width - 12);
-        lv_obj_set_style_text_font(label, look_fitting(words, width - 16, 22), 0);
+        lv_obj_t *symbol = lv_obj_get_child(shown[i], 1);
+        const int room = width - (symbol ? ANSWER_ICON : 0) - 16;
+        const lv_font_t *font = look_fitting(words, room, 22);
+        lv_obj_set_width(label, room);
+        lv_obj_set_style_text_font(label, font, 0);
+        lv_obj_align(label, LV_ALIGN_CENTER, symbol ? ANSWER_ICON / 2 : 0, 0);
+        if (symbol)
+            lv_obj_align(symbol, LV_ALIGN_CENTER, -(LV_MIN(room, width_of(words, font)) + 10) / 2,
+                         0);
         x += width + GRID_GAP;
     }
     lv_obj_update_layout(parent); /* A touch can arrive before the first frame. */
+}
+
+/* A double tap must not answer: its second tap lands where the first one opened
+ * the dialog. If the answer is there, the dialog moves to the top or bottom. */
+static void answer_away(lv_obj_t *answer) {
+    lv_indev_t *input = lv_indev_get_act();
+    if (!input)
+        return;
+    lv_point_t tap;
+    lv_indev_get_point(input, &tap);
+    lv_obj_t *frame = lv_obj_get_parent(answer);
+    const int places[] = {lv_obj_get_style_y(frame, 0), MARGIN,
+                          HEIGHT - MARGIN - lv_obj_get_style_height(frame, 0)};
+    int best = 0, most = -1;
+    for (int i = 0; i < 3; i++) {
+        int top = places[i] + lv_obj_get_style_y(answer, 0);
+        int distance = tap.y < top ? top - tap.y : LV_MAX(0, tap.y - top - DIALOG_BUTTON);
+        if (distance > most && (i == 0 || most < 24)) {
+            best = i;
+            most = distance;
+        }
+    }
+    lv_obj_set_y(frame, places[best]);
+}
+
+/* What cannot be undone gets its own look and an icon. The bright button is the
+ * one that changes nothing. */
+static void answer_loses(lv_obj_t *answer, const char *symbol) {
+    lv_obj_t *parent = lv_obj_get_parent(answer);
+    look_symbol(answer, symbol, 14, 14, 28, LOOK_LIGHT);
+    look_loses(answer);
+    lv_obj_clear_flag(answer, MAIN_TILE);
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(parent); i++) {
+        lv_obj_t *other = lv_obj_get_child(parent, i);
+        if (other == answer || !lv_obj_has_flag(other, IN_ROW))
+            continue;
+        look_button(other, lv_obj_get_user_data(other), true);
+        lv_obj_add_flag(other, MAIN_TILE);
+    }
+    place_row(parent);
+    answer_away(answer);
 }
 
 /* Buttons that pages put along the bottom edge become tiles there. Null for any
@@ -386,6 +446,13 @@ lv_obj_t *look_bottom_button(lv_obj_t *parent, const char *label, int y, int hei
         int columns = 2;
         while (columns < 8 && width_of(label, &font_ui_18) > columns * 88 - 24)
             columns++;
+        /* Another scan is only the next step while there is nothing to choose. */
+        if (same(action, "scan_wifi")) {
+            bool networks = same(app.route, "networks");
+            selected &= networks ? !cJSON_GetArraySize(J("wifi.networks")) : !*S("wifi.ssid");
+            if (!networks && !selected)
+                label = "Change network";
+        }
         key = look_tile(tile_icon(label, action), label, 0, GRID_ROW, columns * 88 - GRID_GAP,
                         GRID_ROW_HEIGHT, action, selected ? TILE_MAIN : TILE_PLAIN);
     } else {
@@ -405,8 +472,14 @@ lv_obj_t *look_bottom_button(lv_obj_t *parent, const char *label, int y, int hei
     }
     if (several) /* A question from the printer does not say which one is the main answer. */
         look_button(key, action, false);
+    if (same(action, "update_confirm")) {
+        lv_obj_add_flag(key, IN_ROW);
+        answer_loses(key, "circle-arrow-up");
+        return key;
+    }
     lv_obj_add_flag(key, selected ? IN_ROW | MAIN_TILE : IN_ROW);
     place_row(parent);
+    look_blocked(key);
     return key;
 }
 
@@ -471,8 +544,9 @@ bool look_message(const char *title, const char *detail, const char *label, cons
 bool look_question(const char *title, const char *detail, const char *left, const char *left_action,
                    const char *right, const char *right_action) {
     message_panel(page_icon(), title, detail, true);
-    look_bottom_button(app.content, left, GRID_ROW, 64, left_action, false);
-    look_bottom_button(app.content, right, GRID_ROW, 64, right_action, true);
+    bool home = same(left_action, "route:home"); /* "Back to print" is the usual way on. */
+    look_bottom_button(app.content, left, GRID_ROW, 64, left_action, home);
+    look_bottom_button(app.content, right, GRID_ROW, 64, right_action, !home);
     return true;
 }
 
@@ -484,18 +558,84 @@ bool look_empty(lv_obj_t *list, const char *words) {
     return true;
 }
 
-/* The answers "Cancel" and "Continue" to "Cancel this print?" can be mixed up. */
-void look_stop_question(void) {
-    for (unsigned i = 0; i < lv_obj_get_child_cnt(app.body); i++) {
-        lv_obj_t *answer = lv_obj_get_child(app.body, i);
-        const char *action = lv_obj_get_user_data(answer);
-        if (action && same(action, "confirmed"))
-            lv_label_set_text(lv_obj_get_child(answer, 0), "Stop print");
+/* The title asks, both answers say what they do. "loses" is the icon of an
+ * answer that cannot be undone. The text and the command stay the original's. */
+void look_confirm(const char *kind, const char *command) {
+    static const struct {
+        const char *kind, *title, *stay, *go, *loses;
+    } questions[] = {
+        {"cancel", "Stop this print?", "Keep printing", "Stop print", "square"},
+        {"motors", "Turn motors off?", NULL, "Motors off", "motor-off"},
+        {"slot_clear", NULL, NULL, NULL, "restart"},
+        {"delete", NULL, NULL, "Delete", "trash-2"},
+        {"delete_file", NULL, NULL, "Delete", "trash-2"},
+        {"delete_recording", "Delete video?", NULL, "Delete", "trash-2"},
+        {"bridge_delete", NULL, NULL, NULL, "trash-2"},
+        {"usb_format", "Format USB drive?", NULL, "Format", "trash-2"},
+        {"discard", "Discard changes?", "Keep editing", "Discard", "trash-2"},
+        {"restart", "Restart Klipper?", NULL, NULL, "restart"},
+        {"firmware_restart", "Restart firmware?", NULL, "Restart firmware", "restart"},
+        {"system_reboot", "Reboot printer?", NULL, "Reboot", "power"},
+        {"boot_set", "Change boot firmware?", NULL, "Change", NULL},
+        {"calibrate", "Start calibration?", NULL, NULL, NULL},
+        {"save_config", "Save configuration?", NULL, "Save", NULL},
+        {"load", "Load from the spool holder?", NULL, "Load", NULL},
+        {"wifi_join", "Join this network?", NULL, "Join", NULL},
+        {"release", NULL, NULL, NULL, NULL},
+    };
+    cJSON *request = cJSON_Parse(command);
+    if (same(kind, "mesh_profile"))
+        kind = jstr(request, "operation", "");
+    else if (!*kind)
+        kind = command;
+    for (unsigned i = 0; i < sizeof(questions) / sizeof(questions[0]); i++) {
+        if (!same(kind, questions[i].kind))
+            continue;
+        const char *title = questions[i].title;
+        char named[160];
+        if (same(kind, "wifi_join")) {
+            snprintf(named, sizeof(named), "Join \"%s\"?", jstr(request, "ssid", ""));
+            title = named;
+        }
+        if (same(kind, "release") && B("status.k2_cfs.cut_unfinished"))
+            title = "Last cut did not finish";
+        if (title)
+            lv_label_set_text(lv_obj_get_child(app.body, 0), title);
+        lv_obj_t *go = NULL;
+        for (unsigned j = 0; j < lv_obj_get_child_cnt(app.body); j++) {
+            lv_obj_t *answer = lv_obj_get_child(app.body, j);
+            const char *action = lv_obj_get_user_data(answer);
+            if (!lv_obj_has_flag(answer, IN_ROW))
+                continue;
+            if (same(action, "confirmed"))
+                go = answer;
+            const char *words = same(action, "confirmed") ? questions[i].go
+                                : same(action, "close")   ? questions[i].stay
+                                                          : NULL;
+            if (words)
+                lv_label_set_text(lv_obj_get_child(answer, 0), words);
+        }
+        place_row(app.body);
+        if (go && questions[i].loses)
+            answer_loses(go, questions[i].loses);
+        break;
     }
+    cJSON_Delete(request);
+}
+
+/* It decides what starts next time, and one tap is easily made by mistake. */
+bool look_boot_question(const char *id, const char *name) {
+    char command[80], message[160];
+    snprintf(command, sizeof(command), "{\"action\":\"boot_set\",\"id\":\"%s\"}", id);
+    snprintf(message, sizeof(message),
+             "%s starts the next time the printer is turned on or restarted.", name);
+    ui_confirm(message, command);
+    return true;
 }
 
 bool look_waiting(const char *title, const char *detail) {
-    message_panel(NULL, title, detail ? detail : "", false);
+    bool empty = !detail || same(detail, "Please wait…");
+    message_panel(NULL, title, empty ? "" : detail, false);
     return true;
 }
 
@@ -536,6 +676,8 @@ void look_full_screen(const char *symbol, const char *title, const char *detail,
 static const char *dialog_icon(const char *title, bool critical) {
     if (strstr(title, "temperature") || strstr(title, "Temperature"))
         return "thermometer";
+    if (!strncmp(title, "X offset", 8) || !strncmp(title, "Y offset", 8))
+        return *title == 'X' ? "axis-x" : "axis-y";
     static const char *const subjects[][2] = {{"position", "move"},    {"peed", "gauge"},
                                               {"low", "droplets"},     {"offset", "offset"},
                                               {"ackage", "package"},   {"K2 Unlocked ", "package"},
@@ -571,12 +713,21 @@ void look_modal(lv_obj_t *frame, lv_obj_t *label, const char *title, bool critic
     lv_obj_set_size(label, (app.number_open ? 312 : width) - 90, font_ui_25.line_height);
     lv_obj_set_style_text_font(label, &font_ui_25, 0);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
+    /* With one CFS its slots are A to D everywhere else. */
+    static const char slot[] = "New filament in slot ";
+    if (starts(title, slot) && title[sizeof(slot) - 1] == '1' && N("cfs_units") == 1) {
+        char words[60];
+        snprintf(words, sizeof(words), "%s%s", slot, title + sizeof(slot));
+        lv_label_set_text(label, words);
+    }
 }
 
 /* A line that explains a locked button, right above it. */
 void look_modal_note(lv_obj_t *note, lv_obj_t *button) {
-    lv_obj_set_y(note, lv_obj_get_style_y(button, 0) - 28);
-    lv_obj_set_style_text_font(note, &font_ui_18, 0);
+    lv_obj_set_y(note, lv_obj_get_style_y(button, 0) - 36);
+    lv_obj_set_style_text_font(note, &font_ui_20, 0);
+    lv_obj_set_style_text_color(note, lv_color_hex(LOOK_LIGHT), 0);
+    lv_obj_set_style_opa(button, LV_OPA_COVER, LV_STATE_DISABLED); /* It has an outline. */
 }
 
 /* The notes of a release or package, in the sizes of the other dialogs. */
@@ -611,10 +762,19 @@ void look_refresh_row(lv_obj_t *row) {
     const int width = same(look_visible_page(app.route), "files") ? GRID_RIGHT_WIDTH : GRID_WIDTH;
     lv_obj_set_width(row, width);
     lv_obj_t *mark = lv_obj_get_child(row, 0), *label = lv_obj_get_child(row, 1);
+    const char *files = S("files_refresh.error"), *videos = S("recordings_refresh.error");
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP); /* Brings back a shortened text. */
+    const char *now = lv_label_get_text(label);
+    if ((*files && !strcmp(now, files)) || (*videos && !strcmp(now, videos))) {
+        lv_label_set_text(label, *files && !strcmp(now, files)
+                                     ? "Files not read.\nPull down to retry."
+                                     : "Videos not read.\nPull down to retry.");
+        lv_obj_add_flag(mark, LV_OBJ_FLAG_HIDDEN);
+        look_symbol(row, "warning", 48, lv_obj_get_style_height(row, 0) / 2, 34, LOOK_LIGHT);
+    }
     lv_obj_set_x(mark, 48 - lv_obj_get_style_width(mark, 0) / 2);
     if (lv_obj_check_type(mark, &lv_img_class))
         lv_obj_set_x(mark, 48 - 14);
-    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP); /* Brings back a shortened text. */
     int height = LV_MIN(2 * font_ui_20.line_height,
                         height_of(lv_label_get_text(label), &font_ui_20, width - 106));
     lv_obj_set_style_text_font(label, &font_ui_20, 0);
@@ -626,6 +786,9 @@ void look_refresh_row(lv_obj_t *row) {
 /* The words of a dialog decide its height. */
 bool look_modal_message(const char *message) {
     lv_obj_t *frame = app.body;
+    char *shown = strdup(look_words(message));
+    if (shown)
+        message = shown;
     const int width = lv_obj_get_style_width(frame, 0) - 48, top = 76;
     const int below = 20 + DIALOG_BUTTON + MARGIN;
     static const lv_font_t *const fonts[] = {&font_ui_22, &font_ui_20, &font_ui_18};
@@ -633,7 +796,7 @@ bool look_modal_message(const char *message) {
     while (size < 2 && height_of(message, fonts[size], width) > room)
         size++;
     int words = LV_MIN(room, height_of(message, fonts[size], width));
-    int height = LV_MAX(230, top + words + below + (spare_line ? 34 : 0));
+    int height = LV_MAX(230, top + words + below + (spare_line ? 42 : 0));
     modal_height(frame, height);
     lv_obj_t *area = lv_obj_create(frame);
     lv_obj_remove_style_all(area);
@@ -642,6 +805,7 @@ bool look_modal_message(const char *message) {
     lv_obj_set_scroll_dir(area, LV_DIR_VER);
     look_scroll(area);
     text(area, message, 0, 0, width, fonts[size], false);
+    free(shown);
     return true;
 }
 
@@ -716,9 +880,9 @@ bool look_number_pad(lv_obj_t **value, lv_obj_t **set) {
     for (int i = 0; i < 2; i++) {
         char action[20];
         snprintf(action, sizeof(action), "number:%s", labels[i]);
-        lv_obj_t *key = button(app.body, "", 24 + i * 150, 344, 138, 88, action, i);
+        lv_obj_t *key = button(app.body, "", 24 + i * 150, 336, 138, 96, action, i);
         lv_obj_set_style_border_width(key, 0, 0);
-        look_text(key, i && position ? "Move" : labels[i], 0, 44 - font_ui_24.line_height / 2, 138,
+        look_text(key, i && position ? "Move" : labels[i], 0, 48 - font_ui_24.line_height / 2, 138,
                   &font_ui_24, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
         *set = key;
     }
@@ -729,6 +893,10 @@ bool look_number_pad(lv_obj_t **value, lv_obj_t **set) {
 bool look_remark(const char *words) {
     if (!words || !*words)
         return true;
+    if (guided()) {
+        look_steps_remark("information", words);
+        return true;
+    }
     lv_obj_t *card = look_card(GRID_LEFT - origin(), GRID_ROW, GRID_HALF, GRID_ROW_HEIGHT);
     look_symbol(card, "information", 42, GRID_ROW_HEIGHT / 2, 34, LOOK_GRAY);
     const int width = GRID_HALF - 92;
@@ -783,7 +951,7 @@ lv_obj_t *look_wide_setting(lv_obj_t *parent, int x, int y, int width, const Set
 /* Between "Back" at the left and the main tile at the right. */
 void look_steps_remark(const char *symbol, const char *words) {
     const int width = 424;
-    lv_obj_t *card = look_card(WIZARD_LEFT + 176, GRID_ROW, width, GRID_ROW_HEIGHT);
+    lv_obj_t *card = look_card(WIZARD_LEFT + 176 - origin(), GRID_ROW, width, GRID_ROW_HEIGHT);
     int left = 18;
     if (symbol) {
         look_symbol(card, symbol, 40, GRID_ROW_HEIGHT / 2, 34, LOOK_GRAY);
@@ -813,7 +981,10 @@ void look_step(lv_obj_t *parent, int y, int height, const char *label, const cha
         lv_obj_set_style_border_color(dot, lv_color_hex(LOOK_OFF), 0);
     }
     const lv_font_t *font = height >= 50 ? &font_ui_22 : &font_ui_20;
-    look_text(parent, label, 72, middle - font->line_height / 2,
-              lv_obj_get_style_width(parent, 0) - 92, font, now ? LOOK_LIGHT : LOOK_GRAY,
-              LV_TEXT_ALIGN_LEFT);
+    const int width = lv_obj_get_style_width(parent, 0), right = failed ? 80 : 0;
+    look_text(parent, label, 72, middle - font->line_height / 2, width - 92 - right, font,
+              now || failed ? LOOK_LIGHT : LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+    if (failed)
+        look_text(parent, "Failed", width - 100, middle - font->line_height / 2, 80, font,
+                  LOOK_LIGHT, LV_TEXT_ALIGN_RIGHT);
 }

@@ -7,7 +7,8 @@
 /* Labels that follow live values. look_reset() forgets them with the page. */
 static struct {
     lv_obj_t *time, *fan, *goals[3], *targets[3], *bars[3], *moving[3];
-    bool ready;
+    lv_obj_t *readings[4], *print;
+    bool ready, tile, print_locked;
     char colors[256], activity[40];
 } live;
 static int list_scroll;
@@ -131,6 +132,24 @@ static void home_ready(bool printed) {
     snprintf(live.activity, sizeof(live.activity), "%s", activity);
     const PresentationPolicy *policy = presentation_policy();
     const char *blocked = ui_control_reason("open_files");
+    if (!strcmp(blocked, "Printer unavailable") || policy->stage != PRESENTATION_READY)
+        ; /* That comes first. */
+    else if (*activity)
+        blocked = "";
+    else if (presentation_cfs_startup() == CFS_ERROR && fitted()) {
+        const char *error = S("status.box.startup_error");
+        look_alert(card);
+        error = *error ? error : "CFS initialization failed";
+        lv_point_t size;
+        lv_txt_get_size(&size, error, &font_ui_20, 0, 0, 240, LV_TEXT_FLAG_NONE);
+        const int height = LV_MIN(size.y, 2 * font_ui_20.line_height), top = (112 - height) / 2;
+        look_text(card, "CFS error", 88, top, 240, &font_ui_30, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+        lv_obj_t *reason = text(card, error, 88, top + 40, 240, &font_ui_20, false);
+        lv_label_set_long_mode(reason, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(reason, height);
+        return;
+    } else if (presentation_cfs_startup() == CFS_WAITING)
+        activity = "Waiting for CFS";
     if (*blocked) {
         /* A fault is the brightest thing on the page. Waiting is not a fault. */
         bool warning = policy->surface == WARNING;
@@ -139,7 +158,9 @@ static void home_ready(bool printed) {
         if (policy->surface == PROGRESS)
             blocked = policy->title;
         lv_obj_t *reason = text(card, blocked, 0, 0, warning ? 224 : 288, &font_ui_28, false);
-        lv_obj_align(reason, LV_ALIGN_LEFT_MID, warning ? 88 : 20, 0);
+        if (!warning)
+            lv_obj_set_style_text_align(reason, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(reason, LV_ALIGN_LEFT_MID, warning ? 88 : 26, 0);
         return;
     }
     if (*activity) {
@@ -169,6 +190,11 @@ static void home_ready(bool printed) {
               &font_look_60, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
 }
 
+/* Dimmed like the tiles that cannot be tapped. */
+static void home_locked(lv_obj_t *tile) {
+    lv_obj_set_style_opa(tile, 140, 0);
+}
+
 static void home_readings(int top, int height) {
     look_card(GRID_RIGHT, top, GRID_RIGHT_WIDTH, height);
     const int width = GRID_RIGHT_WIDTH / 4;
@@ -185,16 +211,20 @@ static void home_readings(int top, int height) {
         const char *defaults[] = {"extruder", "heater_bed", "chamber"};
         const char *symbol =
             i == 3 ? "fan" : heater_icons[heater_kind(jstr(heater, "key", defaults[i]))];
-        look_symbol(reading, symbol, width / 2, 26, 32, LOOK_GRAY);
+        /* A locked button, but its number is what one reads while the printer moves. */
+        lv_obj_set_style_opa(reading, LV_OPA_COVER, LV_STATE_DISABLED);
+        look_symbol(reading, symbol, width / 2, 23, 28, LOOK_GRAY);
         lv_obj_t *value =
-            look_text(reading, "", 0, 46, width, &font_ui_28, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+            look_text(reading, "", 0, 43, width, &font_ui_28, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+        look_symbol(reading, "lock", width / 2 + 27, 23, 22, LOOK_GRAY);
+        live.readings[i] = reading;
         if (i == 3) {
             live.fan = value;
             continue;
         }
         app.current[i] = value;
         live.goals[i] =
-            look_text(reading, "", 0, 66, width, &font_ui_15, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
+            look_text(reading, "", 0, 63, width, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     }
 }
 
@@ -286,11 +316,22 @@ static void home_filament(int top, int height) {
         if (!*slot || !strcmp(slot, "E") || strcmp(group, unit) || drawn >= 4)
             continue;
         bool loaded = jbool(record, "loaded", false);
+        const int width = GRID_RIGHT_WIDTH / 4, x = drawn * width;
+        bool known = loaded && slot_has_profile(record);
         lv_obj_t *spool =
-            look_spool(card, 48 + drawn * 81, height / 2, 28,
-                       loaded ? spool_color(record) : lv_color_hex(LOOK_PANEL), spool_letter(slot));
-        if (!loaded)
+            look_spool(card, x + width / 2, 34, 25,
+                       known ? spool_color(record) : lv_color_hex(LOOK_PANEL), spool_letter(slot));
+        if (!known)
             lv_obj_set_style_border_color(spool, lv_color_hex(LOOK_OFF), 0);
+        /* Two of the colors can look the same, so every spool has its name. */
+        const char *name = known ? color_name(jstr(record, "color", "")) : "";
+        name = !loaded ? "Empty" : *name ? name : known ? jstr(record, "type", "") : "No label";
+        const lv_font_t *font = look_fitting(name, width - 4, 18);
+        look_text(card, name, x + 2, 63, width - 4,
+                  lv_txt_get_width(name, strlen(name), font, 0, LV_TEXT_FLAG_NONE) > width - 4
+                      ? &font_ui_16
+                      : font,
+                  known ? LOOK_LIGHT : LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
         drawn++;
     }
     if (!drawn)
@@ -342,7 +383,15 @@ bool look_home(void) {
     } else {
         look_action("history", "Log", 4, 1, "route:history", TILE_PLAIN);
         look_action(light, "Light", 3, 1, "{\"action\":\"light\"}", TILE_PLAIN);
-        look_action("play", "Print", 2, 2, "open_files", TILE_MAIN);
+        /* The files can be opened at any time. The tile looks locked while the
+         * backend would refuse to start one of them. */
+        bool locked = *ui_control_reason("open_files") || *ui_control_reason("start_print");
+        lv_obj_t *print =
+            look_action("play", "Print", 2, 2, "open_files", locked ? TILE_PLAIN : TILE_MAIN);
+        if (locked && !*ui_control_reason("open_files"))
+            home_locked(print);
+        live.print = print;
+        live.print_locked = locked;
     }
     spool_colors(live.colors, sizeof(live.colors));
     return true;
@@ -356,8 +405,12 @@ static bool heat_page(void) {
         return false; /* The original page explains why. */
     look_page();
     ui_tabs(false, "heat");
-    /* During a print there is nothing below, so the panels take the space. */
+    /* "All off" while there is something to turn off, and whenever nothing
+     * prints. The backend's own rule locks it during a print. */
     bool tile = !app.printing && !app.paused;
+    for (int i = 0; i < count; i++)
+        tile |= jnum(cJSON_GetArrayItem(J("heaters"), i), "target", 0) > 0;
+    live.tile = tile;
     const int height = tile ? GRID_BODY_HEIGHT : GRID_FULL_HEIGHT;
     const int middle = tile ? 74 : 112, goal = height - (tile ? 74 : 92);
     for (int i = 0; i < count; i++) {
@@ -383,6 +436,8 @@ static bool heat_page(void) {
     }
     if (tile)
         look_action("cool", "All off", 2, 2, "{\"action\":\"heaters_off\"}", TILE_PLAIN);
+    if (tile && (app.printing || app.paused))
+        look_remark("All off is locked during a print.");
     return true;
 }
 
@@ -440,7 +495,7 @@ static bool fans_page(void) {
         y += 96;
     }
     if (cJSON_GetArraySize(J("parts")))
-        look_action("information", "Find on printer", 2, 2, "parts:fans", TILE_PLAIN);
+        look_action("mesh-center", "Find on printer", 2, 2, "parts:fans", TILE_PLAIN);
     return true;
 }
 
@@ -456,11 +511,6 @@ static void jog(int center_x, int center_y, const char *symbol, const char *axis
     look_symbol(key, symbol, 38, axis ? 28 : 38, 30, LOOK_LIGHT);
     if (axis)
         look_text(key, axis, 0, 44, 76, &font_ui_20, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
-}
-
-static void locked_badge(lv_obj_t *tile, int x, int y) {
-    /* The tile itself is dimmed as usual; the reason is the nozzle beside it. */
-    look_symbol(tile, "lock", x, y, 22, LOOK_LIGHT);
 }
 
 static bool move_page(void) {
@@ -530,7 +580,7 @@ static bool move_page(void) {
                                                 : "extrude:1",
                                        TILE_PLAIN);
             if (!enabled)
-                locked_badge(tile, 82, 18);
+                look_symbol(tile, "lock", 82, 18, 22, LOOK_LIGHT);
         }
     }
     look_tile("bed-mesh", "Bed map", GRID_RIGHT, 280, 164, 84,
@@ -646,18 +696,30 @@ static void filament_unit_reading(int left, int width, const char *error) {
                   "route:printer_status", TILE_PLAIN);
         return;
     }
-    if (error && width == GRID_LEFT_WIDTH) {
-        look_remark(error);
-        return;
-    }
     lv_obj_t *card = look_card(left, GRID_ROW, width, GRID_ROW_HEIGHT);
     if (error) {
         lv_point_t size;
-        lv_txt_get_size(&size, error, &font_ui_18, 0, 0, width - 20, LV_TEXT_FLAG_NONE);
-        lv_obj_t *reason = text(card, error, 10, 6, width - 20,
-                                size.y > GRID_ROW_HEIGHT - 10 ? &font_ui_15 : &font_ui_18, false);
+        const bool wide = width >= GRID_LEFT_WIDTH;
+        const int left = wide ? 78 : 48, room = GRID_ROW_HEIGHT - 10;
+        const lv_font_t *font = wide ? &font_ui_20 : &font_ui_18;
+        lv_txt_get_size(&size, error, font, 0, 0, width - left - 6, LV_TEXT_FLAG_NONE);
+        if (size.y > room) {
+            font = &font_ui_15;
+            lv_txt_get_size(&size, error, font, 0, 0, width - left - 6, LV_TEXT_FLAG_NONE);
+        }
+        const int height = LV_MIN(size.y, room);
+        look_symbol(card, "warning", wide ? 42 : 26, GRID_ROW_HEIGHT / 2, 34, LOOK_LIGHT);
+        lv_obj_t *reason =
+            text(card, error, left, (GRID_ROW_HEIGHT - height) / 2, width - left - 6, font, false);
         lv_label_set_long_mode(reason, LV_LABEL_LONG_DOT);
-        lv_obj_set_height(reason, GRID_ROW_HEIGHT - 10);
+        lv_obj_set_height(reason, height);
+        return;
+    }
+    if (*filament_activity_label() && strcmp(S("filament_activity.action"), "rfid_refresh")) {
+        /* The driver has no way to end it halfway. */
+        look_symbol(card, "information", 26, GRID_ROW_HEIGHT / 2, 34, LOOK_GRAY);
+        lv_obj_t *words = text(card, "Can't be stopped", 48, 0, width - 54, &font_ui_18, false);
+        lv_obj_align(words, LV_ALIGN_LEFT_MID, 48, 0);
         return;
     }
     cJSON *unit, *reading = NULL;
@@ -719,22 +781,8 @@ static void filament_units(char groups[][16], int boxes) {
         lv_obj_set_ext_click_area(tab, 7);
         if (open)
             lv_obj_set_style_bg_color(tab, lv_color_hex(LOOK_TILE), 0);
-        look_text(tab, label, 2, 6, width - 4, &font_ui_20, open ? LOOK_LIGHT : LOOK_GRAY,
-                  LV_TEXT_ALIGN_CENTER);
-        int dot = 0;
-        cJSON *record;
-        cJSON_ArrayForEach(record, J("slots")) {
-            const char *slot = jstr(record, "slot", "");
-            char unit[16];
-            slot_unit(slot, unit, sizeof(unit));
-            if (!*slot || !strcmp(slot, "E") || strcmp(unit, groups[i]) || dot >= 4)
-                continue;
-            bool loaded = jbool(record, "loaded", false);
-            lv_obj_t *mark =
-                look_spool(tab, (width - 78) / 2 + 9 + dot++ * 20, 46, 8,
-                           loaded ? spool_color(record) : lv_color_hex(LOOK_PANEL), NULL);
-            lv_obj_set_style_border_width(mark, 1, 0);
-        }
+        look_text(tab, label, 2, 32 - font_ui_22.line_height / 2, width - 4, &font_ui_22,
+                  open ? LOOK_LIGHT : LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     }
 }
 
@@ -786,8 +834,7 @@ static bool filament_page(void) {
                 shown[count++] = record;
         }
     shown[count++] = slot_record("E");
-    int width = count > 1 ? (GRID_WIDTH - 12 * (count - 1)) / count : GRID_LEFT_WIDTH;
-    int left = count > 1 ? GRID_LEFT : GRID_LEFT + (GRID_WIDTH - width) / 2;
+    int width = (GRID_WIDTH - 12 * (count - 1)) / count, left = GRID_LEFT;
     int top = boxes > 1 ? GRID_BODY + 72 : GRID_BODY;
     /* Full width: the cards differ by at most one pixel. */
     const int span = count > 1 ? GRID_WIDTH + 12 : width + 12;
@@ -802,7 +849,7 @@ static bool filament_page(void) {
         if (error)
             filament_unit_reading(GRID_LEFT, GRID_LEFT_WIDTH, error);
         look_action("pencil", slot_locked_for_print("E") ? "Details" : "Edit", 2, 2,
-                    initializing ? NULL : by_hand, TILE_MAIN);
+                    initializing ? NULL : by_hand, TILE_PLAIN);
         return true;
     }
 
@@ -832,7 +879,9 @@ static bool filament_page(void) {
                                                       : NULL,
                 TILE_PLAIN);
     look_action("unload", unload, 4, 2, can_unload ? "unload" : NULL, TILE_PLAIN);
-    look_action("load", load, 2, 2, can_load ? "load" : NULL, TILE_MAIN);
+    /* The spool in use is loaded already, so this is not the obvious next step. */
+    look_action("load", load, 2, 2, can_load ? "load" : NULL,
+                feeding_slot(app.selected_slot) ? TILE_PLAIN : TILE_MAIN);
     return true;
 }
 
@@ -854,7 +903,7 @@ static void video_row_create(BrowserRow *row) {
     lv_obj_set_size(row->content, GRID_WIDTH - 176, BROWSER_ROW_HEIGHT);
     lv_obj_clear_flag(row->content, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t **keys[] = {&row->save, &row->remove};
-    static const char *const symbols[] = {"save", "trash-2"};
+    static const char *const symbols[] = {"usb", "trash-2"};
     for (int i = 0; i < 2; i++) {
         lv_obj_t *key = button_fixed(row->card, "", GRID_WIDTH - 176 + i * 88, 0, 88,
                                      BROWSER_ROW_HEIGHT, "", false);
@@ -881,6 +930,8 @@ static bool list_row_create(void *browser_row, bool recording) {
     row->open = button(row->card, "", 0, 0, width, BROWSER_ROW_HEIGHT, "", false);
     lv_obj_add_flag(row->open, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_set_style_bg_color(row->open, lv_color_hex(LOOK_PANEL), 0);
+    lv_obj_set_style_bg_color(row->open, lv_color_hex(LOOK_TILE), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(row->open, lv_color_hex(LOOK_TILE), LV_STATE_PRESSED);
     lv_obj_set_style_border_width(row->open, 3, 0);
     row->content = lv_obj_create(row->open);
     lv_obj_remove_style_all(row->content);
@@ -1230,6 +1281,21 @@ void look_refresh(void) {
         snprintf(value, sizeof(value), "%.0f%%", round(N("status.fan.speed") * 100));
         label_update(live.fan, value);
     }
+    if (live.print && live.print_locked !=
+                          (*ui_control_reason("open_files") || *ui_control_reason("start_print")))
+        app.dirty = true;
+    bool heating = false;
+    for (int i = 0; i < 4; i++) {
+        heating |= jnum(cJSON_GetArrayItem(J("heaters"), i), "target", 0) > 0;
+        if (!live.readings[i])
+            continue;
+        lv_obj_t *mark = lv_obj_get_child(live.readings[i], 3);
+        lv_obj_has_state(live.readings[i], LV_STATE_DISABLED)
+            ? lv_obj_clear_flag(mark, LV_OBJ_FLAG_HIDDEN)
+            : lv_obj_add_flag(mark, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (live.bars[0] && live.tile != (heating || (!app.printing && !app.paused)))
+        app.dirty = true;
     for (int i = 0; i < 3; i++) {
         cJSON *heater = cJSON_GetArrayItem(J("heaters"), i);
         double target = jnum(heater, "target", 0), now = jnum(heater, "current", 0);
@@ -1238,7 +1304,8 @@ void look_refresh(void) {
             bool approaching = presentation_printer_ready() && target > 0 && fabs(now - target) > 1;
             snprintf(value, sizeof(value), "→ %.0f°", target);
             label_update(live.goals[i], approaching ? value : "");
-            lv_obj_set_y(app.current[i], approaching ? 37 : 46);
+            lv_obj_set_y(app.current[i], approaching ? 29 : 43);
+            lv_obj_set_y(lv_obj_get_child(live.readings[i], 1), approaching ? 3 : 9);
         }
         if (live.bars[i]) {
             snprintf(value, sizeof(value), target > 0 ? "%.0f°" : "Off", target);

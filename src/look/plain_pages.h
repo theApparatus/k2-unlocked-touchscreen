@@ -47,7 +47,7 @@ static void color_dot(lv_obj_t *parent, int center_x, int center_y, int radius, 
 static void tune_row(int row, const char *symbol, const char *name, const char *note,
                      const char *value, const char *less, const char *input, const char *more,
                      const char *const *captions) {
-    const int height = 116, key = 92, y = GRID_BODY + row * (height + GRID_GAP + 4);
+    const int height = 116, key = 92, y = GRID_BODY + row * (height + GRID_GAP);
     lv_obj_t *card = look_card(GRID_LEFT, y, GRID_WIDTH, height);
     look_symbol(card, symbol, 42, height / 2, 34, LOOK_GRAY);
     int top = height / 2 - (note ? 26 : 14);
@@ -148,18 +148,17 @@ static bool refill_page(void) {
     if (B("status.k2_cfs.release_supported")) {
         /* In the header, because the settings can fill the page and this is not one. */
         lv_obj_t *key =
-            button(app.content, "", GRID_WIDTH - 306, GRID_TOP + 4, 302, 56, "release", false);
+            button(app.content, "", GRID_WIDTH - 248, GRID_TOP + 4, 244, 56, "release", false);
         look_placed(key);
-        lv_obj_set_pos(key, GRID_WIDTH - 306, GRID_TOP + 4);
-        lv_obj_set_size(key, 302, 56);
+        lv_obj_set_pos(key, GRID_WIDTH - 248, GRID_TOP + 4);
+        lv_obj_set_size(key, 244, 56);
         lv_obj_set_ext_click_area(key, 11);
         lv_obj_set_style_border_width(key, 0, 0);
         lv_obj_set_style_radius(key, 11, 0);
         lv_obj_set_style_bg_color(key, lv_color_hex(LOOK_TILE), 0);
-        look_symbol(key, "warning", 30, 28, 34, LOOK_LIGHT);
-        look_text(key, "Filament stuck?", 60, 6, 236, &font_ui_18, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
-        look_text(key, "Use this if Unload fails", 60, 29, 236, &font_ui_17, LOOK_LIGHT,
-                  LV_TEXT_ALIGN_LEFT);
+        look_symbol(key, "unload", 32, 28, 36, LOOK_LIGHT);
+        look_text(key, "Release filament", 62, 28 - font_ui_22.line_height / 2, 170, &font_ui_22,
+                  LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
     }
     int y = GRID_BODY;
     static const char *const keys[] = {"cfs_auto_refill", "cfs_insertion_read", "cfs_startup_read"},
@@ -234,11 +233,15 @@ static bool edit_page(void) {
     if (!app.draft)
         app.draft = slot ? cJSON_Duplicate(slot, true) : cJSON_CreateObject();
     char title[80], temperature[30];
-    snprintf(title, sizeof(title), external ? "%s" : "Slot %s", slot_label(app.selected_slot));
+    if (external)
+        snprintf(title, sizeof(title), "Spool holder");
+    else
+        snprintf(title, sizeof(title), "Slot %s", spool_letter(app.selected_slot));
     ui_header(title);
     cJSON *details = read_only ? slot : app.draft;
     const char *material = jstr(details, "name", ""), *hex = jstr(details, "color", "");
-    snprintf(temperature, sizeof(temperature), "%.0f°C", jnum(details, "nozzle_temp", 0));
+    double degrees = jnum(details, "nozzle_temp", 0);
+    snprintf(temperature, sizeof(temperature), degrees > 0 ? "%.0f°C" : "—", degrees);
     static const char *const labels[] = {"Material", "Color", "Nozzle temp"},
                              *const symbols[] = {"cfs", "palette", "nozzle-heat"},
                              *const actions[] = {"route:materials", "route:colors",
@@ -268,12 +271,13 @@ static bool edit_page(void) {
                   LOOK_LIGHT, LV_TEXT_ALIGN_RIGHT);
     }
     if (read_only) {
-        if (print_locked && !identified) {
+        if (print_locked || identified) {
             /* note_panel() counts in screen pixels. */
             lv_obj_t *card = look_card(0, GRID_ROW, 516, GRID_ROW_HEIGHT);
             look_symbol(card, "lock", 42, GRID_ROW_HEIGHT / 2, 34, LOOK_GRAY);
             lv_obj_t *label =
-                text(card, ui_control_reason("save_slot"), 78, 0, 420, &font_ui_20, false);
+                text(card, print_locked ? ui_control_reason("save_slot") : "Read by RFID", 78, 0,
+                     420, &font_ui_20, false);
             lv_obj_align(label, LV_ALIGN_LEFT_MID, 78, 0);
         }
         button_fixed(app.content, "Back", 0, GRID_ROW, 210, 64, "cancel_edit", false);
@@ -281,7 +285,10 @@ static bool edit_page(void) {
     }
     button_fixed(app.content, "Cancel", 0, GRID_ROW, 210, 64, "cancel_edit", false);
     button_fixed(app.content, "Reset", 232, GRID_ROW, 210, 64, "reset_spool", false);
-    button_fixed(app.content, "Save", 464, GRID_ROW, 210, 64, "save_slot", true);
+    /* The backend refuses a spool without a material or color. */
+    lv_obj_t *save = button_fixed(app.content, "Save", 464, GRID_ROW, 210, 64,
+                                  *material && *hex ? "save_slot" : NULL, true);
+    look_blocked(save);
     return true;
 }
 
@@ -433,7 +440,8 @@ static bool mapping_pick_page(void) {
                  busy ? filament_activity_label() : source);
         look_text(key, *name ? name : type, 88, 13, 200, &font_ui_22, LOOK_LIGHT,
                   LV_TEXT_ALIGN_LEFT);
-        look_text(key, detail, 88, 44, 240, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+        look_text(key, compatible ? detail : "Other material", 88, 44, 240, &font_ui_18, LOOK_GRAY,
+                  LV_TEXT_ALIGN_LEFT);
         if (busy)
             filament_spinner(key, GRID_HALF - 44, 14, 28);
         else if (selected)
@@ -467,8 +475,9 @@ static bool timezone_page(void) {
         const char *id = jstr(zone, "id", ""), *cities = jstr(zone, "cities", ""),
                    *label = jstr(zone, "label", ""), *name = jstr(zone, "name", label);
         bool selected = !strcmp(id, selection), active = !strcmp(id, current);
-        if (active)
-            snprintf(now, sizeof(now), "Current: %s\n%s", name, label);
+        /* What is about to change matters more than what is set now. */
+        if (selected ? !active : active && !strcmp(selection, current))
+            snprintf(now, sizeof(now), "%s: %s\n%s", active ? "Current" : "New", name, label);
         char action[160], detail[200];
         snprintf(action, sizeof(action), "timezone_pick:%s", id);
         snprintf(detail, sizeof(detail), *cities ? "%s · %s" : "%s", label, cities);
@@ -477,6 +486,9 @@ static bool timezone_page(void) {
         lv_obj_set_style_border_width(row, 0, 0);
         look_row_name(row, NULL, name, detail, GRID_WIDTH - 180);
         if (selected) {
+            char key[160];
+            snprintf(key, sizeof(key), "timezone %s", id);
+            look_keep_visible(row, key);
             selected_y = y;
             look_symbol(row, "check", GRID_WIDTH - 36, LOOK_ROW / 2, 30, LOOK_LIGHT);
         } else if (active)

@@ -47,7 +47,9 @@ class BedScrewPreview(unittest.TestCase):
         self.assertNotIn(b"glyph dsc. not found", result.stdout + result.stderr)
         self.assertFalse(record.exists() and record.read_text().strip(), "Preview issued outgoing commands")
         items = json.loads(geometry.read_text())
-        self.assertTrue(any(i["action"] == "screw:cancel" for i in items) or any(i["action"] == "screw:open" for i in items))
+        # Always a way out. The new look has no Cancel beside Finish on the results.
+        ways_out = {"screw:cancel", "screw:open", at("screw:cancel", "screw:exit")}
+        self.assertTrue(any(i["action"] in ways_out for i in items))
         for i in items:
             x,y,w,h = i["rect"]
             self.assertTrue(0 <= x < x+w <= 800 and 0 <= y < y+h <= 480, i)

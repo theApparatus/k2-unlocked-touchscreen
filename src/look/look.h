@@ -76,16 +76,18 @@ const char *look_image(const char *path);
 void look_init(void);
 lv_color_t look_accent(const char *preference);
 #define look_gap(original) GRID_GAP /* Between rows of a list */
-enum { look_cover_lift = 7 };
 void look_touch_area(cJSON *item, lv_obj_t *object);
 void look_box(lv_obj_t *object, bool selected);
 void look_button(lv_obj_t *button, const char *action, bool selected);
 lv_color_t look_ink(lv_obj_t *parent, lv_color_t color);
 bool look_icon_path(char *path, size_t size, const char *name, int pixels);
 void look_blocked(lv_obj_t *button);
+void look_loses(lv_obj_t *button);
+void look_keep_visible(lv_obj_t *row, const char *key);
 void look_header_note(lv_obj_t *label);
 bool look_empty(lv_obj_t *list, const char *words);
-void look_stop_question(void);
+void look_confirm(const char *kind, const char *command);
+bool look_boot_question(const char *id, const char *name);
 void look_toggle(lv_obj_t *track, lv_obj_t *thumb, bool enabled);
 void look_segment(lv_obj_t *track, int chosen, bool available);
 void look_solid(lv_obj_t *object);
@@ -115,6 +117,9 @@ void look_refresh_row(lv_obj_t *row);
 bool look_number_pad(lv_obj_t **value, lv_obj_t **set);
 const char *look_visible_page(const char *route);
 void look_nav(void);
+const char *look_fault_title(const char *title, bool klipper, bool restart);
+bool look_in_setup(void);
+const char *look_lock(const char *action);
 void look_reset(void);
 void look_place(void);
 void look_finish(void);
@@ -138,7 +143,7 @@ void look_symbol(lv_obj_t *parent, const char *name, int center_x, int center_y,
                  unsigned color);
 lv_obj_t *look_text(lv_obj_t *parent, const char *value, int x, int y, int width,
                     const lv_font_t *font, unsigned color, lv_text_align_t align);
-typedef enum { TILE_PLAIN, TILE_MAIN } LookTile;
+typedef enum { TILE_PLAIN, TILE_MAIN, TILE_LOSES } LookTile; /* LOSES: cannot be undone */
 lv_obj_t *look_tile(const char *icon, const char *label, int x, int y, int width, int height,
                     const char *action, LookTile kind);
 /* A tile in the bottom row. Columns are 84 wide, counted from the right edge. */
@@ -167,7 +172,6 @@ static inline void look_nothing(void) {}
 #define look_init() look_nothing()
 #define look_accent(preference) (app.accent)
 #define look_gap(original) (original)
-enum { look_cover_lift = 0 };
 #define look_touch_area(item, object) ((void)0)
 #define look_box(object, selected) look_nothing()
 #define look_button(button, action, selected) look_nothing()
@@ -188,7 +192,8 @@ enum { look_cover_lift = 0 };
 #define look_blocked(button) look_nothing()
 #define look_header_note(label) look_nothing()
 #define look_empty(list, words) false
-#define look_stop_question() look_nothing()
+#define look_confirm(kind, command) look_nothing()
+#define look_boot_question(id, name) false
 #define look_modal_note(note, button) look_nothing()
 #define look_notes(page) look_nothing()
 #define look_modal_label(label) look_nothing()
@@ -200,12 +205,15 @@ enum { look_cover_lift = 0 };
 #define look_number_pad(value, set) false
 #define look_visible_page(route) (route)
 #define look_nav() look_nothing()
+#define look_fault_title(title, klipper, restart) (title)
+#define look_in_setup() false
+#define look_lock(action) (action)
 #define look_reset() look_nothing()
 #define look_place() look_nothing()
 #define look_finish() look_nothing()
 #define look_status(screen) false
 #define look_progress_screen(title, policy) false
-#define look_remark(words) false
+#define look_remark(words) ((void)(words), false)
 #define look_wait_screen(title, detail, label, action) false
 #define look_brush_live() look_nothing()
 #define look_home() false

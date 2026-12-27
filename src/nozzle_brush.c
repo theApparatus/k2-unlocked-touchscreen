@@ -74,7 +74,10 @@ void nozzle_brush_view(void) {
         screen.title = "Cleaning";
         screen.detail = "Keep your hands out.";
     } else if (started) {
-        screen.title = !strcmp(S("status.nozzle_brush.result"), "done") ? "Finished" : "Stopped";
+        const char *result = S("status.nozzle_brush.result");
+        screen.title = !strcmp(result, "done")                  ? "Finished"
+                       : look_on() && !strcmp(result, "failed") ? "Cleaning failed"
+                                                                : "Stopped";
         snprintf(detail, sizeof(detail), "%s\n\nHeater off. The nozzle may still be hot.",
                  S("status.nozzle_brush.message"));
         screen.primary_label = "OK";

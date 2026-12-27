@@ -1005,8 +1005,13 @@ bool first_run_action(const char *action) {
             cJSON_Delete(request);
         } else {
             chamber_notice_pending = true;
-            ui_notice("Before calibration", "Make sure the chamber is empty");
+            if (!look_chamber_question())
+                ui_notice("Before calibration", "Make sure the chamber is empty");
         }
+        return true;
+    } else if (!strcmp(a, "chamber_back")) {
+        chamber_notice_pending = false;
+        ui_action("close");
         return true;
     } else if (simulated_fixture() && !strcmp(a, "hardware_ready") && screen == HARDWARE_APPLYING)
         screen = CALIBRATION;

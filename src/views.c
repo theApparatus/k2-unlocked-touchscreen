@@ -2338,8 +2338,10 @@ static void hardware_preview_view(int top) {
         settings_item(list, y, &item);
         y += SETTINGS_ROW_PITCH;
     }
-    if (hardware_preview_dirty())
+    if (hardware_preview_dirty()) {
+        (void)look_remark(look_on() ? ui_control_reason("hardware_preview:apply") : "");
         footer("Cancel", "hardware_preview:cancel", "Apply", "hardware_preview:apply");
+    }
 }
 
 static void hardware_view(void) {
@@ -4101,7 +4103,7 @@ void views_action(const char *a) {
         if (!strcmp(a, "failed_print_cancel")) {
             char *command = encode(r);
             ui_confirm("Cancel this print?", command);
-            look_stop_question();
+            look_confirm("cancel", command);
             free(command);
         } else
             ui_send(r);
@@ -4224,7 +4226,8 @@ void views_action(const char *a) {
     }
     if (!strcmp(a, "boot_select:unlocked") || !strcmp(a, "boot_select:creality")) {
         const char *id = a + strlen("boot_select:");
-        if (boot_ready() && strcmp(id, S("boot_firmware.id"))) {
+        if (boot_ready() && strcmp(id, S("boot_firmware.id")) &&
+            !look_boot_question(id, !strcmp(id, "creality") ? "Creality" : "K2 Unlocked")) {
             cJSON *r = request("boot_set");
             cJSON_AddStringToObject(r, "id", id);
             ui_send(r);
@@ -4828,6 +4831,11 @@ void views_overlay(void) {
                 snprintf(action, sizeof(action), "notice_release:%llu", (unsigned long long)id);
                 button(app.body, "Release filament", 306, 282, 230, 60, action, true);
                 return;
+            }
+            if (*slot && look_on()) {
+                char later[60];
+                snprintf(later, sizeof(later), "notice_ack:%llu", (unsigned long long)id);
+                button(app.body, "Later", 24, 282, 230, 60, later, false);
             }
             button(app.body, *slot ? "Add details" : "OK", 160, 282, 240, 60, action, true);
             return;

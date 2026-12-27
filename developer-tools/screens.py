@@ -381,11 +381,14 @@ add(S, "Creality Bridge, error", "bridge-registered", change={"software_controls
 add(S, "Creality Bridge, off", page="creality_bridge", change={"software_controls/bridge": {
     "available": True, "enabled": False, "running": False, "registration": {}}})
 add(S, "Hardware", page="hardware")
-add(S, "Hardware, a change to apply", page="hardware", do=["hardware_preview:dxc2"])
+add(S, "Hardware, a change to apply", page="hardware", do=["hardware_preview:dxc2"],
+    change={"status/idle_timeout/state": "Ready"})
+add(S, "Hardware, a change to apply, printer moving", page="hardware", do=["hardware_preview:dxc2"])
 add(S, "Cartographer", "cartographer-settings")
 add(S, "Cartographer, on", "cartographer-settings", change={"cartographer/enabled": True, "status/idle_timeout/state": "Ready"})
 add(S, "System", page="system")
 add(S, "System, saving boot firmware", page="system", change={"boot_firmware/pending": True})
+add("Dialogs", "Change the boot firmware", page="system", do=["boot_select:creality"])
 add(S, "Machine information", page="machine")
 add(S, "Time zone", page="timezone")
 add(S, "Time zone, other one chosen", page="timezone", do=["timezone_pick:Europe/Madrid"])
@@ -415,7 +418,8 @@ add(Q, "Delete a bed map", "mesh-delete")
 add(Q, "Load from the spool holder", "empty-extruder", "filament", ["slot:E", "load"])
 add(Q, "Unload or Release", page="refill", do=["release"], change={**PREFS, "status/k2_cfs/release_supported": True})
 add(Q, "Release after an unfinished cut", page="filament", do=["unload"], change={
-    "status/k2_cfs/release_supported": True, "status/k2_cfs/cut_unfinished": True})
+    "status/k2_cfs/release_supported": True, "status/k2_cfs/cut_unfinished": True,
+    "unload_failed": True})  # The service reports both together
 add(Q, "Reset spool details", page="filament", do=["edit_slot", "reset_spool"])
 add(Q, "Discard spool changes", page="filament", do=["edit_slot", "route:colors", "color:FF8000", "cancel_edit"])
 add(Q, "Delete a file", page="files", do=['file_delete:{"action":"file","path":"part.gcode"}'])

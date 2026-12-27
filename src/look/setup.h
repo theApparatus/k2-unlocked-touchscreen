@@ -114,8 +114,13 @@ static void setup_network(void) {
     }
     if (!y)
         look_empty(list, "No Wi-Fi networks found");
-    setup_tiles("first_run:network_back", wifi_connected ? "Continue" : "Skip",
-                "first_run:features");
+    look_tile("back", "Back", WIZARD_LEFT, GRID_ROW, 164, GRID_ROW_HEIGHT, "first_run:network_back",
+              TILE_PLAIN);
+    /* Opening this step again scans again. */
+    look_action("refresh-cw", "Scan again", 4, 2, "first_run:start",
+                y || wifi_connected ? TILE_PLAIN : TILE_MAIN);
+    look_action("chevron-right", wifi_connected ? "Continue" : "Skip", 2, 2, "first_run:features",
+                wifi_connected ? TILE_MAIN : TILE_PLAIN);
 }
 
 static void setup_hardware(void) {
@@ -143,7 +148,9 @@ static void setup_hardware(void) {
 
 static void setup_calibration(void) {
     lv_obj_t *panel = setup_picture(5, false);
-    look_text(panel, "Calibration", 28, 18, 220, &font_ui_25, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    look_text(panel, "Calibration", 28, 12, 180, &font_ui_25, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    look_text(panel, "Can't be stopped here", 28, 42, 220, &font_ui_18, LOOK_GRAY,
+              LV_TEXT_ALIGN_LEFT);
     bool align = B("first_run.z_align");
     int count = align ? 6 : 5, height = align ? 62 : 72;
     for (int row = 0; row < count; row++) {
@@ -175,8 +182,8 @@ static bool look_setup(void) {
         setup_words(panel, 84, "Skip initial setup?",
                     "Before printing, home the axes, calibrate the cutter and nozzle, "
                     "check bed heating, and tune input shaping.");
-        look_action("back", "Back", 4, 2, "first_run:skip_back", TILE_PLAIN);
-        look_action("chevron-right", "Skip setup", 2, 2, "first_run:skip_confirm", TILE_MAIN);
+        look_action("back", "Back", 4, 2, "first_run:skip_back", TILE_MAIN);
+        look_action("chevron-right", "Skip setup", 2, 2, "first_run:skip_confirm", TILE_LOSES);
         return true;
     case NETWORK:
         setup_network();
@@ -209,6 +216,15 @@ static bool look_setup(void) {
     return false;
 }
 
+/* It heats and moves next, so the answer says what it starts. */
+static bool look_chamber_question(void) {
+    modal_frame("Start calibration?", 120, 60, 560, 360, true);
+    modal_message("Make sure the chamber is empty. The printer heats up and moves by itself.");
+    button(app.body, "Back", 24, 282, 230, 56, "first_run:chamber_back", false);
+    button(app.body, "Start calibration", 306, 282, 230, 56, "close", true);
+    return true;
+}
+
 static bool look_calibration_failure(void) {
     modal_frame("Some calibrations failed", 120, 60, 560, 360, true);
     char words[400] = "";
@@ -224,5 +240,6 @@ static bool look_calibration_failure(void) {
 }
 #else
 #define look_setup() false
+#define look_chamber_question() false
 #define look_calibration_failure() false
 #endif

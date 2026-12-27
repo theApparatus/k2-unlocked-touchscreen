@@ -276,7 +276,8 @@ void cartographer_view(void) {
         readonly_offset_row(250, "X offset", x_value);
         readonly_offset_row(250 + SETTINGS_ROW_PITCH, "Y offset", y_value);
     }
-    const char *reason = ui_control_reason(feature->control);
+    /* Setup only keeps the choice, so nothing has to stand still for it. */
+    const char *reason = look_in_setup() ? "" : ui_control_reason(feature->control);
     const char *error = error_text(feature);
     const char *status = "Please enter the Cartographer coil offsets.";
     if (*error || (feature == active && failed))

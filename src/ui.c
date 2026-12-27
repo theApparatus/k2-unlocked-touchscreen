@@ -272,6 +272,7 @@ const char *ui_control_reason(const char *action) {
     char key[160], path[200];
     if (!action)
         return "";
+    action = look_lock(action);
     if (!strncmp(action, "route:", 6) && presentation_blocks_page(action + 6))
         return B("status.bed_inspection.blocked")   ? "Clear the bed and retry homing"
                : presentation_failed_print_active() ? "Check the print before continuing"
@@ -976,6 +977,7 @@ void ui_confirm(const char *message, const char *command) {
     else if (!strcmp(kind, "save_config"))
         label = "Save configuration";
     button(app.body, label, 306, 282, 230, 56, "confirmed", true);
+    look_confirm(kind, command);
     cJSON_Delete(parsed);
 }
 void ui_send(cJSON *value) {
@@ -2208,7 +2210,10 @@ static void printer_status_view(const PresentationPolicy *policy) {
     }
     if (policy->surface == WARNING) {
         StatusScreen screen = {
-            .title = location_is_motor_fault(detail) ? "Printer stopped" : policy->title,
+            .title = location_is_motor_fault(detail)
+                         ? "Printer stopped"
+                         : look_fault_title(policy->title, !strcmp(source, "KLIPPER MESSAGE"),
+                                            !strcmp(source, "RESTART FAILED")),
             .detail = detail,
             .place = location_of_message(detail),
             .align_title_to_printer = true,

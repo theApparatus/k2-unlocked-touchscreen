@@ -164,7 +164,7 @@ static void panel(lv_draw_ctx_t *ctx, const View *view, double x1, double y1, do
 
 static void label(lv_draw_ctx_t *ctx, const View *view, const char *words, Point center,
                   unsigned color) {
-    const lv_font_t *font = view->size > 300 ? &font_ui_18 : &font_ui_14;
+    const lv_font_t *font = view->size > 300 || look_on() ? &font_ui_18 : &font_ui_14;
     lv_point_t size;
     lv_txt_get_size(&size, words, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_draw_label_dsc_t text;

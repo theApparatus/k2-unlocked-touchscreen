@@ -26,11 +26,6 @@ static void look_mesh_title(lv_obj_t *card, const char *shown, bool valid) {
             snprintf(action, sizeof(action), "mesh:rename:%d", index);
             right -= KEY;
             look_mesh_key(card, "pencil", action, right, 0, KEY, 64, NULL);
-            if (!loaded) {
-                snprintf(action, sizeof(action), "mesh:load:%d", index);
-                right -= KEY;
-                look_mesh_key(card, "circle-arrow-up", action, right, 0, KEY, 64, NULL);
-            }
             break;
         }
         index++;
@@ -70,7 +65,7 @@ static void look_mesh_profiles(const char *shown) {
         }
         char action[48];
         snprintf(action, sizeof(action), "mesh:preview:%d", index);
-        const int name_width = active ? SIDE_WIDTH - KEY : SIDE_WIDTH - 2 * KEY;
+        const int name_width = SIDE_WIDTH - 12;
         lv_obj_t *choose = box(row, 0, 0, name_width, LOOK_ROW, false);
         lv_obj_add_flag(choose, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_user_data(choose, strdup(action));
@@ -84,13 +79,6 @@ static void look_mesh_profiles(const char *shown) {
                       LV_TEXT_ALIGN_LEFT);
         ui_hold_label_scroll(choose, label);
         lv_obj_add_event_cb(choose, name_event, LV_EVENT_ALL, NULL);
-        if (!active) {
-            snprintf(action, sizeof(action), "mesh:load:%d", index);
-            look_mesh_key(row, "circle-arrow-up", action, SIDE_WIDTH - 2 * KEY, 0, KEY, LOOK_ROW,
-                          NULL);
-        }
-        snprintf(action, sizeof(action), "mesh:delete:%d", index);
-        look_mesh_key(row, "trash-2", action, SIDE_WIDTH - KEY, 0, KEY, LOOK_ROW, NULL);
         index++;
     }
     if (!index)
@@ -99,6 +87,24 @@ static void look_mesh_profiles(const char *shown) {
     int offset = profile_scroll;
     lv_obj_update_layout(list);
     lv_obj_scroll_to_y(list, offset, LV_ANIM_OFF);
+}
+
+/* For the map on view, so that every row only has to be tapped to choose it. */
+static void look_mesh_tiles(const char *shown, const char *probe, bool valid) {
+    char load[48] = "", delete[48] = "";
+    int index = 0;
+    cJSON *profile;
+    cJSON_ArrayForEach(profile, J("status.bed_mesh.profiles")) {
+        if (profile->string && !strcmp(profile->string, shown)) {
+            if (strcmp(shown, S("status.bed_mesh.profile_name")))
+                snprintf(load, sizeof(load), "mesh:load:%d", index);
+            snprintf(delete, sizeof(delete), "mesh:delete:%d", index);
+        }
+        index++;
+    }
+    look_action("trash-2", "Delete", 3, 1, *delete ? delete : NULL, TILE_PLAIN);
+    look_action("check", "Load", 2, 1, *load ? load : NULL, TILE_MAIN);
+    look_action("bed-mesh", "Probe", 1, 1, probe, valid ? TILE_PLAIN : TILE_MAIN);
 }
 
 static bool look_mesh(bool valid, double low, double high, int rows, int cols) {
@@ -113,8 +119,10 @@ static bool look_mesh(bool valid, double low, double high, int rows, int cols) {
     bump_row = -1;
     if (valid) /* Adds its tile when there is a bump. */
         bump_button(preview_mesh ? preview_mesh : J("status.bed_mesh"));
-    button(app.content, "Probe", 0, GRID_ROW, 164, 64, probe, false);
-    const int facts_width = bump_row < 0 ? 516 : GRID_HALF;
+    if (valid && bump_row >= 0) /* That is the only tile of the row so far. */
+        lv_obj_set_x(lv_obj_get_child(app.content, -1), GRID_LEFT + GRID_WIDTH + 12 - 5 * 88);
+    look_mesh_tiles(shown, probe, valid);
+    const int facts_width = bump_row < 0 ? 428 : 252;
     lv_obj_t *facts = look_card(GRID_LEFT, GRID_ROW, facts_width, GRID_ROW_HEIGHT);
     if (!valid) {
         look_symbol(map, "bed-mesh", MAP_WIDTH / 2, 150, 72, LOOK_OFF);
@@ -130,21 +138,24 @@ static bool look_mesh(bool valid, double low, double high, int rows, int cols) {
                   KEY, NULL);
     char value[64];
     snprintf(value, sizeof(value), "%.3f mm", high - low);
-    look_text(facts, value, 18, 16, 146, &font_ui_24, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
-    snprintf(value, sizeof(value), "Range · %d × %d", rows, cols);
-    look_text(facts, value, 18, 50, 150, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
-    const int left = 172, width = facts_width - left - 18;
+    look_text(facts, value, 18, 8, 120, &font_ui_22, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    snprintf(value, sizeof(value), "%s%d × %d", bump_row < 0 ? "Range · " : "", rows, cols);
+    look_text(facts, value, 138, 10, facts_width - 156, &font_ui_18, LOOK_GRAY,
+              LV_TEXT_ALIGN_RIGHT);
+    const int left = 18, width = facts_width - 2 * left;
+    bool flat = high - low < .0005; /* One height has one color. */
     for (int i = 0; i < 32; i++) {
         lv_obj_t *part =
-            box(facts, left + width * i / 32, 24, width * (i + 1) / 32 - width * i / 32, 12, false);
-        lv_obj_set_style_bg_color(part, height_color(i / 31.), 0);
+            box(facts, left + width * i / 32, 42, width * (i + 1) / 32 - width * i / 32, 12, false);
+        lv_obj_set_style_bg_color(part, height_color(flat ? .5 : i / 31.), 0);
         lv_obj_set_style_border_width(part, 0, 0);
         lv_obj_set_style_radius(part, 0, 0);
     }
     snprintf(value, sizeof(value), "%.3f", low);
-    look_text(facts, value, left, 50, width / 2, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+    look_text(facts, flat ? "Flat" : value, left, 60, width / 2, &font_ui_18, LOOK_GRAY,
+              LV_TEXT_ALIGN_LEFT);
     snprintf(value, sizeof(value), "%.3f", high);
-    look_text(facts, value, left + width / 2, 50, width / 2, &font_ui_18, LOOK_GRAY,
+    look_text(facts, value, left + width / 2, 60, width / 2, &font_ui_18, LOOK_GRAY,
               LV_TEXT_ALIGN_RIGHT);
     return true;
 }

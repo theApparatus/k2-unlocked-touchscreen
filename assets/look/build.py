@@ -45,6 +45,8 @@ EXTRA["pencil"] = (*EXTRA["pencil"], 28)
 EXTRA["mesh-center"] = (*EXTRA["mesh-center"], 28)
 for name in ("eye", "eye-off", "delete", "zoom-in", "chevron-right"):
     EXTRA[name] = (*EXTRA.get(name, ()), 30, 34)
+for name in ("trash-2", "square", "motor-off", "restart", "power", "circle-arrow-up", "nozzle-heat", "bed", "chamber", "fan"):
+    EXTRA[name] = (*EXTRA.get(name, ()), 28)
 NAV = {"house": "house", "printer-3d": "printer-3d", "folder-open": "folder-open", "settings": "settings"}
 SIZES = (12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 25, 28, 30, 36)
 TEXT = "0x20-0x17F,0x400-0x4FF"

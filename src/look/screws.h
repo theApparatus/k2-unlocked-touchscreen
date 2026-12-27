@@ -8,7 +8,7 @@ static lv_obj_t *screw_status_panel;
 static void screw_temperature(int x, const char *label, const char *key, double value) {
     char action[64], shown[40];
     snprintf(action, sizeof(action), "screw:temperature:%s", key);
-    snprintf(shown, sizeof(shown), "%g °C", value);
+    snprintf(shown, sizeof(shown), "%g°C", value);
     SettingsItem item = {.kind = SETTINGS_ITEM_ACTION,
                          .label = label,
                          .value = shown,
@@ -52,7 +52,7 @@ static void screw_preparation(void) {
                      "screw:toggle_cart", SCREW_HALF, LOOK_ROW);
     if (!w.managed && w.cartographer)
         screw_toggle(WIZARD_LEFT + 176, GRID_ROW, "warning",
-                     "Cartographer is set up\nfor meshing only", w.cart_confirmed,
+                     "Confirm: Cartographer is\nset up for meshing only", w.cart_confirmed,
                      "screw:confirm_cart", 424, GRID_ROW_HEIGHT);
     else
         look_steps_remark("information", w.cartographer
@@ -114,13 +114,16 @@ static void screw_adjustment(void) {
                         : "Front-right knob",
               24, y, width - 48, &font_ui_22, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
     look_text(card, amount, 24, y + 32, width - 48, &font_ui_36, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
-    look_text(card, w.reverse ? "Rotate counterclockwise" : "Rotate clockwise", 24, y + 82,
-              width - 48, &font_ui_24, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    look_text(card, w.reverse ? "Counterclockwise" : "Clockwise", 24, y + 80, width - 48,
+              &font_ui_24, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    look_text(card, "Seen from above, as in the picture", 24, y + 110, width - 48, &font_ui_18,
+              LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
     if (*w.correction)
-        text(card, w.correction, 24, y + 120, width - 48, live ? &font_ui_17 : &font_ui_20, true);
+        text(card, w.correction, 24, y + 138, width - 48, live ? &font_ui_17 : &font_ui_20, true);
     if (live) {
         w.feedback = box(card, 12, GRID_BODY_HEIGHT - 104, width - 24, 92, false);
-        lv_obj_set_style_border_width(w.feedback, 2, 0);
+        lv_obj_set_style_border_width(w.feedback, 0, 0); /* A reading, not a button */
+        lv_obj_set_style_bg_opa(w.feedback, LV_OPA_TRANSP, 0);
         w.reading = text(w.feedback, "Turn slowly", 14, 18, width - 56, &font_ui_24, false);
         centered(w.reading);
         live_label();
@@ -159,6 +162,7 @@ static void screw_results(bool final) {
                                      keys[i][1], false);
         lv_obj_set_style_border_width(key, 0, 0);
         look_symbol(key, keys[i][0], 32, 30, 28, LOOK_LIGHT);
+        lv_obj_set_ext_click_area(key, 8);
     }
     lv_obj_t *card = look_card(side, GRID_BODY, 276, GRID_BODY_HEIGHT);
     look_text(card, final ? "Measured changes" : "Initial measurements", 20, 14, 240, &font_ui_22,
@@ -232,7 +236,7 @@ static void screw_options(void) {
 static void status_view(void);
 static bool look_screws(const char *title) {
     look_page();
-    look_steps_header(title, 0, 0);
+    look_steps_header(w.stage == SURVEY ? "Measuring the bed" : title, 0, 0);
     if (w.stage == FAILURE) {
         if (!app.overlay)
             ui_notice(strstr(S("bed_screws.message"), "Cartographer") ? "Cartographer unavailable"
@@ -240,7 +244,8 @@ static bool look_screws(const char *title) {
                       S("bed_screws.message"));
         return true;
     }
-    if (w.stage != LIMITED && w.stage != CANCELLING)
+    /* Nothing is left to cancel once there are results. */
+    if (w.stage != DONE && w.stage != LIMITED && w.stage != CANCELLING)
         button_fixed(app.content, "Cancel", 0, GRID_ROW, 160, 64, "screw:cancel", false);
     if (w.stage == INTRO) {
         lv_obj_t *card = look_card(WIZARD_LEFT, GRID_BODY, WIZARD_WIDTH, GRID_BODY_HEIGHT);
