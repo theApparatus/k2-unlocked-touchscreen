@@ -85,6 +85,19 @@ bool presentation_motors_pending(void) {
            !B("status.motor_control.motor_ready");
 }
 
+/* Nothing on the cable of the CFS and motors can be read. line_hold: the driver
+ * refuses every move until all motors answer. Older drivers have neither field. */
+bool presentation_cable_fault(void) {
+    return app.connected && !strcmp(S("status.webhooks.state"), "ready") &&
+           (*S("status.serial_485 serial485.line_fault") || B("status.motor_control.line_hold"));
+}
+
+const char *presentation_cable_reason(void) {
+    const char *reason = S("status.box.startup_error");
+    return *reason ? reason
+                   : "The motors can't be read yet. Nothing moves until every motor answers.";
+}
+
 static PresentationStage printer_stage(void) {
     const char *state = S("status.webhooks.state");
     if (app.restart_waiting && !app.restart_expired && !presentation_motors_pending())
@@ -94,7 +107,8 @@ static PresentationStage printer_stage(void) {
     if (!strcmp(state, "error") || !strcmp(state, "shutdown"))
         return PRESENTATION_PRINTER_LOST;
     if (presentation_motors_pending())
-        return app.restart_expired ? PRESENTATION_PRINTER_LOST : PRESENTATION_MOTORS;
+        return app.restart_expired || presentation_cable_fault() ? PRESENTATION_PRINTER_LOST
+                                                                 : PRESENTATION_MOTORS;
     if (presentation_printer_ready())
         return app.printing || app.paused ? PRESENTATION_PRINTING : PRESENTATION_READY;
     return app.restart_expired || app.ever_ready ? PRESENTATION_PRINTER_LOST

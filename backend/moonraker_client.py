@@ -134,6 +134,7 @@ OBJECTS = (
     "idle_timeout",
     "configfile",
     "motor_control",
+    "serial_485 serial485",
     "nozzle_brush",
 )
 
@@ -163,7 +164,8 @@ class Moonraker:
     def status_snapshot(self, objects=None, timeout=DEFAULT):
         objects = objects if objects is not None else {
             name: list(SLOT_FIELDS) if name == "hark_cfs_slots" else
-                  ["save_config_pending"] if name == "configfile" else None for name in OBJECTS
+                  ["save_config_pending"] if name == "configfile" else
+                  ["line_fault"] if name == "serial_485 serial485" else None for name in OBJECTS
         }
         if hasattr(self, "integration"):
             objects = self.integration.subscription(objects)

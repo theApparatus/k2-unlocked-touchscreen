@@ -18,6 +18,7 @@ typedef struct StatusScreen {
     const char *primary_label, *primary_action;
     const char *secondary_label, *secondary_action;
     const char *tertiary_label, *tertiary_action;
+    bool no_main_button; /* None of the buttons is what solves the problem. */
 } StatusScreen;
 
 void status_screen_progress(const char *title, const PresentationPolicy *policy);

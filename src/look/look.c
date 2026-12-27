@@ -961,7 +961,7 @@ bool look_status(const StatusScreen *screen) {
         status_action(screen->secondary_label, screen->secondary_action, three ? 6 : 4, false);
         status_action(screen->tertiary_label, screen->tertiary_action, 4, false);
     }
-    status_action(screen->primary_label, screen->primary_action, 2, true);
+    status_action(screen->primary_label, screen->primary_action, 2, !screen->no_main_button);
     return true;
 }
 

@@ -46,6 +46,13 @@ def file_name(screen):
 WAITING = {"status/box/cfs_ready": False, "status/box/startup_phase": "initializing"}
 CFS_ERROR = {"status/box/cfs_ready": False, "status/box/startup_phase": "error",
              "status/box/startup_error": "CFS 1 did not answer"}
+NOISE = ("The cable shared by the CFS and motors is full of noise, so nothing on it can be read. Turn the printer off "
+         "at its power switch, wait 10 seconds, then turn it on. That can clear it when a restart does not. If it "
+         "returns, turn the printer off and check the CFS, motor and belt sensor cables.")  # As the driver says it
+CABLE = {"status/serial_485 serial485/line_fault": "flooded", "status/box/cfs_ready": False,
+         "status/box/startup_phase": "error", "status/box/startup_error": NOISE}
+HELD = {**CABLE, "status/motor_control/line_hold": True}  # The driver refuses every move
+QUIET = {"status/motor_control/line_hold": True}  # The noise ended; the motors have not answered yet
 PAUSED = {"status/print_stats/state": "paused", "print_stage": ""}
 BUTTONS = [{"label": "Continue print", "script": "RESUME", "style": "primary"},
            {"label": "Cancel print", "script": "CANCEL_PRINT", "style": "error"}]
@@ -116,6 +123,10 @@ add("Home", "printer starting", change={"status/webhooks/state": "startup"})
 add("Home", "motors starting", change={"status/motor_control/motor_ready": False})
 
 # ---- Printer ----
+add("Home", "cable fault", change=HELD)
+add("Home", "cable fault after a restart", change={**CABLE, "status/motor_control/motor_ready": False})
+add("Home", "paused by a cable fault", "printing", "home", change={**PAUSED, **HELD})
+add("Home", "paused by a cable fault, noise ended", "printing", "home", change={**PAUSED, **QUIET})
 add("Printer", "Move", page="move")
 add("Printer", "Move, hot nozzle", "heated", "move", change={"heaters/0/current": 220,
                                                              "status/extruder/can_extrude": True,
@@ -136,16 +147,16 @@ add("Printer", "Calibrate", page="calibration")
 add("Printer", "Calibrate, with bed screws", page="calibration", bed=True)
 add("Printer", "Calibrate, busy", "calibrating", "calibration")
 add("Printer", "Calibrate, during a print", "printing", "calibration")
-add("Printer", "Bed mesh", "mesh")
-add("Printer", "Bed mesh, saved map on view", "mesh", do=["mesh:preview:1"])
-add("Printer", "Bed mesh, with a bump", "mesh-bump")
-add("Printer", "Bed mesh, flat bed", "mesh-flat")
-add("Printer", "Bed mesh, none loaded", "mesh-unloaded")
-add("Printer", "Bed mesh, none yet", "mesh-empty")
-add("Printer", "Bed mesh, none yet, printer busy", "mesh-empty-busy")
-add("Printer", "Bed mesh, during a print", "mesh-printing")
-add("Printer", "Bed mesh, none yet, during a print", "mesh-empty-printing")
-add("Printer", "Bed mesh, probing", "meshing", "mesh")
+add("Printer", "Bed map", "mesh")
+add("Printer", "Bed map, saved map on view", "mesh", do=["mesh:preview:1"])
+add("Printer", "Bed map, with a bump", "mesh-bump")
+add("Printer", "Bed map, flat bed", "mesh-flat")
+add("Printer", "Bed map, none loaded", "mesh-unloaded")
+add("Printer", "Bed map, none yet", "mesh-empty")
+add("Printer", "Bed map, none yet, printer busy", "mesh-empty-busy")
+add("Printer", "Bed map, during a print", "mesh-printing")
+add("Printer", "Bed map, none yet, during a print", "mesh-empty-printing")
+add("Printer", "Bed map, probing", "meshing", "mesh")
 add("Printer", "Printer parts, fans", "parts-fans")
 for part, words in (("heatbreak_fan", "hotend fan"), ("extruder_fan", "extruder motor fan"),
                     ("side_fan", "side fan"), ("exhaust_fan", "chamber exhaust"),
@@ -190,6 +201,12 @@ add(B, "results, mostly bed curvature", page="calibration",
     do=["screw:open", "screw:options", "screw:outcome:5", "screw:resume", *[NEXT] * 12], bed=True)
 add(B, "moving to the next screw", page="bed_screw", bed=True, change={"bed_screws": {**RUN, "stage": 16}})
 add(B, "canceling", page="bed_screw", bed=True, change={"bed_screws": {**RUN, "stage": 17, "message": "Cancelling"}})
+SLOPE = {"mesh_min": [15, 15], "mesh_max": [335, 335],
+         "probed_matrix": [[.02 * x + .01 * y for x in range(5)] for y in range(5)]}
+add(B, "results, little more to gain", page="bed_screw", bed=True, change={"bed_screws": {
+    **RUN, "stage": 14, "before": SLOPE, "after": SLOPE, "decision": {}}})
+add(B, "results, a small trial is possible", page="bed_screw", bed=True, change={"bed_screws": {
+    **RUN, "stage": 14, "before": SLOPE, "after": SLOPE, "decision": {"trial_available": True}}})
 add(B, "failed", page="bed_screw", bed=True, change={"bed_screws": {
     **RUN, "stage": 15, "message": "Cartographer is unavailable. Check its setup and reopen the wizard."}})
 
@@ -213,6 +230,8 @@ add(F, "Filament, no CFS, during a print", "no-cfs", "filament", change={"status
 add(F, "Filament, no CFS, CFS startup error", "no-cfs", "filament", change=CFS_ERROR)
 add(F, "Filament, CFS starting", page="filament", change=WAITING)
 add(F, "Filament, CFS startup error", page="filament", change=CFS_ERROR)
+add(F, "Filament, cable fault", page="filament", change=HELD)
+add(F, "Filament, no CFS, cable fault", "no-cfs", "filament", change=HELD)
 add(F, "Filament, old CFS error, manual use allowed", page="filament",
     change={**CFS_ERROR, "status/box/cfs_manual_ready": True})
 add(F, "Filament, CFS connection lost", page="filament", change={"status/k2_cfs/online": False})
@@ -310,7 +329,14 @@ add(P, "Printer unavailable, long message", "shutdown", "printer_status", change
     "status/webhooks/state_message": "Heater verification failed. Inspect the heater. " * 20})
 add(P, "Restart failed", "shutdown", "printer_status", change={
     "result": {"id": 3, "action": "firmware_restart", "success": False, "error": "Klipper did not answer in time"}})
+add(P, "Cable fault after a restart", page="printer_status",
+    change={**CABLE, "status/motor_control/motor_ready": False})
+add(P, "Cable fault", page="printer_status", change=HELD)
+add(P, "Cable fault during a print", "printing", "printer_status", change={**PAUSED, **HELD})
+add(P, "Cable fault, noise ended", "printing", "printer_status", change={**PAUSED, **QUIET})
 add(P, "Printer status, ready", page="printer_status")
+add(P, "Printer status, starting", page="printer_status", change={"status/webhooks/state": "startup"})
+add(P, "Printer status, expected restart", page="printer_status", change={"klipper_restarting": True})
 add(P, "Status log", page="history", change=EVENTS)
 add(P, "Status log, empty", page="history")
 add(P, "Error log", page="errors", change=EVENTS)
@@ -385,7 +411,7 @@ add(Q, "Turn the motors off", "motors-on", "move", ["motor_toggle"])
 add(Q, "Start a calibration", page="calibration", do=["calibrate:tilt"])
 add(Q, "Save configuration", page="calibration", do=["calibrate:save"],
     change={"status/configfile/save_config_pending": True})
-add(Q, "Delete a bed mesh", "mesh-delete")
+add(Q, "Delete a bed map", "mesh-delete")
 add(Q, "Load from the spool holder", "empty-extruder", "filament", ["slot:E", "load"])
 add(Q, "Unload or Release", page="refill", do=["release"], change={**PREFS, "status/k2_cfs/release_supported": True})
 add(Q, "Release after an unfinished cut", page="filament", do=["unload"], change={
@@ -408,6 +434,9 @@ add(Q, "Notice, new spool", page="home", do=[Snap({"notices": [
      "filament_slot": "D"}],
     "first_run/required": False})])
 add(Q, "Notice, unload failed", "cfs-unload-failed")
+add(Q, "Notice, Resume refused by the driver", "printing", "home", change={**PAUSED, **QUIET, "notices": [
+    {"id": 9, "title": "Resuming failed", "fault": True,
+     "detail": "The motors can't be read yet, so nothing may move. " + NOISE}]})
 add(Q, "Notice, pull the filament out", "cfs-release-held")
 add(Q, "Notice, Wi-Fi connected", "wifi-connected", "wifi")
 add(Q, "Notice, Wi-Fi failed", "wifi-failed", "wifi")
@@ -441,7 +470,7 @@ add(Q, "Number pad, Z offset", "printing", "tune", ["tune_input:z_offset"])
 add(Q, "Number pad, coil offset", "cartographer-settings", do=["hardware_offset:x_offset"])
 add(Q, "Number pad, bed screw temperature", "bed-screws-prtouch-prepare", do=["screw:temperature:heater_bed"], bed=True)
 add(Q, "Find on printer, enlarged", "fault-place", "printer_status", [{"tap": [230, 226]}])
-add(Q, "Find on printer, from the bed mesh", "mesh-bump", do=["SHOW"])
+add(Q, "Find on printer, from the bed map", "mesh-bump", do=["SHOW"])
 add(Q, "Update available", "software-notification")
 add(Q, "Update details", "software-release")
 add(Q, "Update details, one part", "software-release", do=["update_section:1"])
@@ -462,7 +491,7 @@ add(K, "Wi-Fi password, numbers", page="networks", do=[NETWORK, "key_symbols"])
 add(K, "Wi-Fi password, more symbols", page="networks", do=[NETWORK, "key_symbols", "key_more"])
 add(K, "Wi-Fi password, shown", page="networks", do=[NETWORK, *("key:" + c for c in "Demopass"), "key_eye"])
 add(K, "Color code", page="filament", do=["edit_slot", "route:colors", "color_hex"])
-add(K, "Name of a bed mesh", "mesh", do=["mesh:rename:0"])
+add(K, "Name of a bed map", "mesh", do=["mesh:rename:0"])
 
 # ---- First setup ----
 W = "First setup"
@@ -487,6 +516,8 @@ add(W, "Before calibration, mods changed", page="first_run",
     do=[*SETUP, "hardware_preview:dxc2", "first_run:hardware_confirm"], change=LIVE)
 add(W, "Applying settings", page="first_run", change=LIVE,
     do=[*SETUP, "hardware_preview:dxc2", "first_run:hardware_confirm", "confirmed"])
+add(W, "Waiting for motors", page="first_run", do=[*SETUP, "first_run:hardware_confirm", "close"],
+    change={**LIVE, "status/motor_control/motor_ready": False})
 add(W, "Calibration, first step", page="first_run", do=CALIBRATING)
 add(W, "Calibration, one failed", page="first_run", do=[*CALIBRATING, ADVANCE, "first_run:calibration_fail", ADVANCE])
 SAVING = [*CALIBRATING, ADVANCE, "first_run:calibration_fail", *[ADVANCE] * 3]
@@ -506,6 +537,8 @@ add(G, "Updating packages", page="update", change={"package_updating": True, "so
 add(G, "Packages updated", page="update", do=[Snap({"software": {"package_success": "job"}, "package_updating": False}),
                                                Snap({"package_updating": False})], change={"package_updating": True})
 add(G, "Applying hardware settings", "hardware-applying")
+add(G, "Hardware change failed", page="hardware",
+    change={"cartographer/error": "Klipper did not come back in time", "status/webhooks/state": "error"})
 
 SIGHT = {  # Machado, Oliveira and Fernandes 2009, applied to linear light
     "red-green-deutan": ((.367322, .860646, -.227968), (.280085, .672501, .047413), (-.011820, .042940, .968881)),

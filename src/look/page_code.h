@@ -121,6 +121,12 @@ static const char *home_activity(void) {
 
 static void home_ready(bool printed) {
     lv_obj_t *card = look_card(GRID_RIGHT, GRID_TOP, GRID_RIGHT_WIDTH, 152);
+    if (presentation_cable_fault()) {
+        look_alert(card);
+        look_text(card, "Cable fault", 88, 36, 240, &font_ui_30, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+        text(card, "Switch off, wait 10 s,\nswitch on.", 88, 76, 240, &font_ui_20, false);
+        return;
+    }
     const char *activity = home_activity(), *state = S("status.print_stats.state");
     snprintf(live.activity, sizeof(live.activity), "%s", activity);
     const PresentationPolicy *policy = presentation_policy();
@@ -527,7 +533,7 @@ static bool move_page(void) {
                 locked_badge(tile, 82, 18);
         }
     }
-    look_tile("bed-mesh", "Bed mesh", GRID_RIGHT, 280, 164, 84,
+    look_tile("bed-mesh", "Bed map", GRID_RIGHT, 280, 164, 84,
               has("settings.bed_mesh") ? "route:mesh" : NULL, TILE_PLAIN);
     bool enabled = motors_locked();
     look_tile(enabled ? "motor-off" : "motor-on", enabled ? "Motors off" : "Motors on",
@@ -635,6 +641,15 @@ static lv_obj_t *filament_card(cJSON *record, const char *slot, int x, int width
 }
 
 static void filament_unit_reading(int left, int width, const char *error) {
+    if (error && presentation_cable_fault()) { /* Its reason needs a page of its own. */
+        look_tile("warning", "Cable fault", left, GRID_ROW, width, GRID_ROW_HEIGHT,
+                  "route:printer_status", TILE_PLAIN);
+        return;
+    }
+    if (error && width == GRID_LEFT_WIDTH) {
+        look_remark(error);
+        return;
+    }
     lv_obj_t *card = look_card(left, GRID_ROW, width, GRID_ROW_HEIGHT);
     if (error) {
         lv_point_t size;
@@ -785,7 +800,7 @@ static bool filament_page(void) {
     if (!fitted()) {
         /* Without a CFS, filament is loaded and unloaded by hand. */
         if (error)
-            look_remark(error);
+            filament_unit_reading(GRID_LEFT, GRID_LEFT_WIDTH, error);
         look_action("pencil", slot_locked_for_print("E") ? "Details" : "Edit", 2, 2,
                     initializing ? NULL : by_hand, TILE_MAIN);
         return true;
@@ -1194,6 +1209,8 @@ void look_refresh(void) {
     char value[80];
     skip_refresh();
     look_status_refresh();
+    if (live.time && presentation_cable_fault())
+        label_update(app.status_label, "Cable fault");
     if (live.time) {
         snprintf(value, sizeof(value), "%s", lv_label_get_text(app.time_label));
         char *rest = strstr(value, " remaining");

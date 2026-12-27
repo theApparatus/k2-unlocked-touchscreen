@@ -105,6 +105,8 @@ LIVE_FIELDS = {
     "output_pin chamber_led": ("value",),
     "stepper_enable": ("steppers",),
     "configfile": ("save_config_pending",),
+    # The rest of it counts bytes and changes all the time.
+    "serial_485 serial485": ("line_fault",),
 }
 TUNING_FIELDS = ("speed_factor", "extrude_factor", "homing_origin")
 NETWORK_PAGES = frozenset(("network", "ethernet", "wifi", "networks", "first_run"))

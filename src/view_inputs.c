@@ -6,11 +6,12 @@
 
 typedef struct {
     const char *routes;
-    const char *inputs[14];
+    const char *inputs[15];
 } ViewSpec;
 static const ViewSpec views[] = {
     {"home",
-     {"settings", "platform.print_preview_busy", "platform.starting_file", "filament_activity"}},
+     {"settings", "platform.print_preview_busy", "platform.starting_file", "filament_activity",
+      "status.serial_485 serial485", "status.motor_control.line_hold"}},
     {"move",
      {"settings", "status.toolhead.homed_axes", "status.stepper_enable",
       "status.extruder.can_extrude"}},
@@ -23,9 +24,10 @@ static const ViewSpec views[] = {
       "status.fan_generic exhaust_fan"}},
     {"filament|edit|materials|colors|mapping|mapping_pick",
      {"slots", "materials", "metadata", "cfs_units", "status.k2_cfs.online", "status.k2_cfs.fitted",
-      "status.k2_cfs.active_slot", "status.box.boxes", "status.box.startup_error",
-      "status.filament_switch_sensor filament_sensor", "platform.file_thumbnail",
-      "filament_activity", "status.k2_cfs.rfid_supported", "status.k2_cfs.print_locked_slots"}},
+      "status.k2_cfs.active_slot", "status.serial_485 serial485", "status.box.boxes",
+      "status.box.startup_error", "status.filament_switch_sensor filament_sensor",
+      "platform.file_thumbnail", "filament_activity", "status.k2_cfs.rfid_supported",
+      "status.k2_cfs.print_locked_slots"}},
     {"files", {"files", "files_refresh", "settings"}},
     {"file",
      {

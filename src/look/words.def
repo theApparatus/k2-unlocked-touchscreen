@@ -60,7 +60,18 @@ SAY("Object exclusion becomes available during a print.", "Objects can be skippe
 SAY("Object definitions unavailable", "No objects in this file")
 SAY("This G-code does not contain selectable object contours.",
     "The file has no object labels. Turn on \"Exclude objects\" in the slicer.")
-SAY("Probe the bed to create your first mesh.", "Probe the bed to create the first mesh.")
+SAY("Bed mesh", "Bed map")
+SAY("No mesh loaded", "No bed map loaded")
+SAY("No saved profiles", "No saved maps")
+SAY("Load a saved profile or probe the bed.", "Load a saved map or probe the bed.")
+SAY("Meshing in progress…", "Probing the bed…")
+SAY("Delete mesh profile?", "Delete bed map?")
+SAY_PART(" from the saved profiles.", " from the saved maps.")
+SAY("Rename mesh profile", "Rename bed map")
+SAY("Profile name required", "Name required")
+SAY("Enter a name for this mesh profile.", "Enter a name for this bed map.")
+SAY("No bed mesh available", "No bed map yet")
+SAY("Probe the bed to create your first mesh.", "Probe the bed to create the first map.")
 
 /* Filament */
 SAY("Choose the material and colour.", "Choose the material and color.")

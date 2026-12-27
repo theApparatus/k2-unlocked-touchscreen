@@ -1591,6 +1591,7 @@ void ui_data(cJSON *data) {
     int old_heaters = cJSON_GetArraySize(J("heaters"));
     bool old_fitted = B("status.k2_cfs.fitted");
     CfsStartup old_cfs = presentation_cfs_startup();
+    bool old_cable = presentation_cable_fault();
     bool had_update = ui_update_available();
     if (!json_equal(J("software.stage"), json_update_value(app.data, data, "software.stage")))
         app.dirty = true;
@@ -1654,6 +1655,8 @@ void ui_data(cJSON *data) {
         }
     }
     app.connected = B("connected");
+    if (old_cable != presentation_cable_fault())
+        app.nav_dirty = app.dirty = true;
     app.update_reconnecting = false;
     /* Keep the result through refreshes, including a restarted touchscreen's first status. */
     const char *job = S("software.package_success");
@@ -2044,6 +2047,9 @@ static void navigation(void) {
     bool failed_print =
         !warning && !bed_blocked && app.connected && presentation_failed_print_active();
     CfsStartup cfs = policy->surface == NORMAL ? presentation_cfs_startup() : CFS_NONE;
+    bool cable = presentation_cable_fault();
+    if (cable && policy->surface == NORMAL)
+        cfs = CFS_ERROR;
     bool waiting_for_cfs = cfs == CFS_WAITING && !activity;
     bool progress = policy->surface == PROGRESS || waiting_for_cfs;
     bool error_warning = !warning && !bed_blocked && !failed_print && unread_printer_error();
@@ -2058,7 +2064,9 @@ static void navigation(void) {
          !strcmp(activity->action, "release") || !strcmp(activity->action, "release_rest"));
     if (cfs == CFS_ERROR && filament)
         cfs = CFS_NONE;
-    const char *caption = warning            ? policy->caption
+    const char *caption = cable && (warning || cfs == CFS_ERROR) && !bed_blocked && !failed_print
+                              ? "Cable\nfault"
+                          : warning          ? policy->caption
                           : bed_blocked      ? "Bed\nblocked"
                           : failed_print     ? "Print\nissue"
                           : brushing         ? "Brushing\nnozzle"
@@ -2076,7 +2084,7 @@ static void navigation(void) {
                                                : "route:failed_print")
                      : brushing         ? "route:nozzle_brush"
                      : error_warning    ? "route:errors"
-                     : cfs == CFS_ERROR ? "route:filament"
+                     : cfs == CFS_ERROR ? (cable ? "route:printer_status" : "route:filament")
                      : progress         ? NULL
                                         : "route:history",
                      false);
@@ -2143,7 +2151,45 @@ static void printer_status_view(const PresentationPolicy *policy) {
             detail = S("result.error");
             source = "RESTART FAILED";
         }
-    } else if (policy->surface == NORMAL) {
+    }
+    bool cable = presentation_cable_fault() &&
+                 (policy->surface == NORMAL || policy->stage == PRESENTATION_PRINTER_LOST);
+    if (cable || (policy->surface == WARNING && presentation_motors_pending() &&
+                  *S("status.box.startup_error"))) {
+        /* Restarting does not clear it, so the power switch comes first. During
+         * a print it is the last resort: the noise may end by itself. */
+        static char advice[700];
+        bool printing = app.printing || app.paused;
+        snprintf(advice, sizeof(advice), "%s%s",
+                 printing ? (!app.paused                      ? ""
+                             : *S("status.box.startup_error") ? "The print is paused.\n\n"
+                                                              : "The print is paused. Resume "
+                                                                "checks the motors again.\n\n")
+                 : cable  ? "Switch off, wait 10 s, switch on.\n\n"
+                          : "",
+                 presentation_cable_reason());
+        StatusScreen screen = {.title = cable ? "Cable fault" : policy->title,
+                               .detail = advice,
+                               .align_title_to_printer = true,
+                               .overlay = "status-connection-overlay",
+                               .overlay_x = 94,
+                               .overlay_y = 190,
+                               .overlay_width = 76,
+                               .overlay_height = 40};
+        if (policy->surface == WARNING) {
+            screen.secondary_label = "Restart Klipper";
+            screen.secondary_action = "restart:klipper";
+            screen.primary_label = "Restart firmware";
+            screen.primary_action = "restart:firmware";
+            screen.no_main_button = cable;
+        } else {
+            screen.primary_label = "Back";
+            screen.primary_action = "back";
+        }
+        status_screen_render(&screen);
+        return;
+    }
+    if (policy->surface == NORMAL) {
         if (look_header("Printer status"))
             return (void)(policy->stage == PRESENTATION_EXPECTED_RESTART
                               ? look_message("Printer controls unavailable",

@@ -30,6 +30,8 @@ bool presentation_printer_ready(void);
 typedef enum { CFS_NONE, CFS_WAITING, CFS_ERROR } CfsStartup;
 CfsStartup presentation_cfs_startup(void);
 bool presentation_motors_pending(void);
+bool presentation_cable_fault(void);
+const char *presentation_cable_reason(void);
 const char *presentation_print_alert_route(void);
 bool presentation_failed_print_active(void);
 bool presentation_blocks_page(const char *route);

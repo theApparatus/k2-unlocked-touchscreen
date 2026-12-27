@@ -55,6 +55,28 @@ class StateTests(unittest.TestCase):
             with self.subTest(one=one, other=other):
                 self.differs(one, other, panel)
 
+    def actions(self, group, name):
+        entry = screen(group, name)
+        return {i["action"]: i["enabled"] for i in self.items(
+            entry["case"], entry["page"], entry["do"], entry["change"])[1] if i["action"]}
+
+    def test_a_cable_fault_is_explained_at_once(self):
+        after_restart = self.actions("Home", "cable fault after a restart")
+        self.assertIn("route:printer_status", after_restart)  # Not "Initializing motors" for two minutes
+        for page in ("move", "filament", "calibration"):
+            self.assertFalse(after_restart.get(f"route:{page}", False), page)
+        for name in ("Cable fault after a restart", "Cable fault"):
+            self.assertNotEqual(self.actions("Problems", name), {})
+        self.assertIn("restart:firmware", self.actions("Problems", "Cable fault after a restart"))
+        self.assertIn("route:printer_status", self.actions("Filament", "Filament, cable fault"))
+
+    def test_resume_can_ask_the_driver_again_once_the_noise_ended(self):
+        # The driver stops checking after ten minutes, and Resume starts it again.
+        resume = json.dumps({"action": "resume"}, separators=(",", ":"))
+        self.assertTrue(self.actions("Home", "paused by a cable fault, noise ended")[resume])
+        # While the CFS can't be read either, it stays locked as before.
+        self.assertFalse(self.actions("Home", "paused by a cable fault")[resume])
+
     def test_words_of_a_locked_main_button_can_be_read(self):
         for case, page, change in (("file-reading", "file", None), ("printing", "file", None)):
             picture, items = self.items(case, page, change=change)

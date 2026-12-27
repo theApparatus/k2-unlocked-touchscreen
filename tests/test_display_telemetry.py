@@ -33,6 +33,16 @@ class DisplayTelemetry(unittest.TestCase):
         self.assertEqual(shown['status']['motor_control']['last_fault'], place)
         self.assertEqual(shown['settings']['stepper_x']['position_max'], 302)
 
+    def test_the_cable_fault_is_followed_without_its_byte_counters(self):
+        objects = self.s.subscription_objects()
+        self.assertEqual(objects['serial_485 serial485'], ['line_fault'])
+        self.message({'serial_485 serial485': {'line_fault': 'flooded'}, 'motor_control': {'line_hold': True},
+                      'box': {'startup_error': 'Full of noise'}})
+        shown = self.s.snapshot()['status']
+        self.assertEqual(shown['serial_485 serial485']['line_fault'], 'flooded')
+        self.assertTrue(shown['motor_control']['line_hold'])
+        self.assertEqual(shown['box']['startup_error'], 'Full of noise')
+
     def test_move_waits_for_new_baseline_then_uses_fresh_offset_and_coordinates(self):
         self.s.submit({'action': 'view', 'page': 'move'})
         self.assertNotIn('gcode_move', self.s.status)
