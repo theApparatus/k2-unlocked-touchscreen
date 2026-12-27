@@ -135,6 +135,7 @@ void look_refresh(void);
 bool look_command(const char *action);
 void look_result(const cJSON *result);
 void look_status_refresh(void);
+bool look_brush_wait(void);
 
 /* Building blocks for the pages. x and y are screen pixels. */
 void look_page(void); /* Makes the content area start at the screen's corner. */

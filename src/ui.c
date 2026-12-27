@@ -936,6 +936,7 @@ void ui_confirm(const char *message, const char *command) {
         button(app.body, "Cancel", 24, 282, 130, 56, "close", false);
         button(app.body, "Release filament", 170, 282, 180, 56, "confirmed", false);
         button(app.body, "Unload", 366, 282, 170, 56, "unload", true);
+        look_confirm(kind, command);
         cJSON_Delete(parsed);
         return;
     }

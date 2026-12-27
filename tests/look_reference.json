@@ -27,7 +27,7 @@
  "src/ui.c navigation": "c67e674e8e976b8a",
  "src/ui.c printer_status_view": "027053f74c0bc9d6",
  "src/ui.c ui_render": "68bb6d9b28c3bb3e",
- "src/ui.c ui_confirm": "8207efe56069e9bf",
+ "src/ui.c ui_confirm": "7c696736e285cc7c",
  "src/ui.c ui_control_reason": "0682b210283ff528",
  "src/views.c colour": "fa2485109c1a9644",
  "src/views.c home_cfs": "31caefee5fd4724a",

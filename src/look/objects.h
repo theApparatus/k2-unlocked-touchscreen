@@ -587,6 +587,8 @@ static void skip_select(const char *name) {
 }
 
 bool look_command(const char *action) {
+    if (!strcmp(action, "brush:CLEAN") && look_brush_wait())
+        return true;
     if (!strncmp(action, "skip_pick:", 10)) {
         Part *parts;
         int count = skip_parts(&parts), number = atoi(action + 10);

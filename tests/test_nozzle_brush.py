@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 import action_policy
 import test_native_ui
-from screen_look import at
+from screen_look import NEW_LOOK, at
 import test_service
 from gcode_prompts import GcodePrompts
 
@@ -121,7 +121,9 @@ class ScreenTests(unittest.TestCase):
                 self.assertEqual(set(buttons), {"brush:" + step for step in steps})
                 for step in steps:
                     self.assertGreaterEqual(min(buttons["brush:" + step]["rect"][2:]), 64)
-                    _, commands = self.buttons("nozzle_brush", ["brush:" + step], data)
+                    # "Clean and park" of the new look waits for a moment.
+                    wait = [{"advance_ms": 700}] if step == "CLEAN" else []
+                    _, commands = self.buttons("nozzle_brush", [*wait, "brush:" + step], data)
                     self.assertEqual(
                         commands, [{"action": "nozzle_brush_control", "step": step}])
 
@@ -237,6 +239,41 @@ class ScreenTests(unittest.TestCase):
                         "nozzle_brush", [{"advance_ms": moment}, {"tap": [x, 414]}], data)
                     self.assertEqual(
                         commands, [{"action": "nozzle_brush_control", "step": step}])
+
+    @unittest.skipUnless(NEW_LOOK, "The original look keeps its places")
+    def test_the_head_never_moves_by_a_tap_meant_for_the_page_before(self):
+        brushing, clear = self.with_stage("brushing"), self.with_stage("hands_clear", remaining=45)
+        later = self.with_stage("hands_clear", remaining=44)
+        done = self.buttons("nozzle_brush", data=brushing)[0]["brush:DONE"]["rect"]
+        clean = self.buttons("nozzle_brush", data=clear)[0]["brush:CLEAN"]["rect"]
+        x, y = clean[0] + clean[2] // 2, clean[1] + clean[3] // 2
+        tap, arrives = {"tap": [x, y]}, {"snapshot": clear}
+        down, up = {"queue_touch": [x, y, True]}, {"queue_touch": [x, y, False]}
+        sent = [{"action": "nozzle_brush_control", "step": "CLEAN"}]
+
+        # The second of two fast taps on "Done", wherever the finger is on it.
+        for a in (1, 4, 7):
+            for b in (1, 4, 7):
+                again = {"tap": [done[0] + a * done[2] // 8, done[1] + b * done[3] // 8]}
+                for wait in ([], [{"advance_ms": 1000}]):
+                    with self.subTest(tap=again, wait=wait):
+                        _, commands = self.buttons("nozzle_brush", [again, arrives, *wait, again], brushing)
+                        self.assertEqual(commands, [{"action": "nozzle_brush_control", "step": "DONE"}])
+        for name, steps, expected in (
+                ("as the stage changes", [arrives, tap], []),
+                ("held while it changes", [down, arrives, up], []),
+                ("fast double tap", [arrives, tap, tap], []),
+                ("half a second later", [arrives, {"advance_ms": 500}, tap], []),
+                ("slow tap", [arrives, {"advance_ms": 800}, tap], sent),
+                ("early tap, then a slow one", [arrives, tap, {"advance_ms": 800}, tap], sent),
+                # The countdown draws the page again and must not start the wait again.
+                ("after new data", [arrives, {"advance_ms": 400}, {"snapshot": later},
+                                    {"advance_ms": 400}, tap], sent),
+                # A second round waits again.
+                ("next round", [arrives, {"advance_ms": 800}, {"snapshot": brushing}, arrives, tap], []),
+                ("back from Home", [arrives, {"advance_ms": 800}, "route:home", "route:nozzle_brush", tap], [])):
+            with self.subTest(name):
+                self.assertEqual(self.buttons("nozzle_brush", steps, brushing)[1], expected)
 
     def test_lost_printer_offers_no_answers(self):
         lost = self.with_stage("brushing")

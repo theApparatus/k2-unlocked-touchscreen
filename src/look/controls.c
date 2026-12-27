@@ -390,8 +390,9 @@ static void place_row(lv_obj_t *parent) {
     lv_obj_update_layout(parent); /* A touch can arrive before the first frame. */
 }
 
-/* A double tap must not answer: its second tap lands where the first one opened
- * the dialog. If the answer is there, the dialog moves to the top or bottom. */
+/* A double tap must not answer, whatever the question: its second tap lands where
+ * the first one opened the dialog. If the answer is there, the dialog moves to the
+ * top or bottom. */
 static void answer_away(lv_obj_t *answer) {
     lv_indev_t *input = lv_indev_get_act();
     if (!input)
@@ -597,7 +598,7 @@ void look_confirm(const char *kind, const char *command) {
             snprintf(named, sizeof(named), "Join \"%s\"?", jstr(request, "ssid", ""));
             title = named;
         }
-        if (same(kind, "release") && B("status.k2_cfs.cut_unfinished"))
+        if (same(kind, "release") && B("unload_failed") && B("status.k2_cfs.cut_unfinished"))
             title = "Last cut did not finish";
         if (title)
             lv_label_set_text(lv_obj_get_child(app.body, 0), title);
@@ -620,6 +621,12 @@ void look_confirm(const char *kind, const char *command) {
             answer_loses(go, questions[i].loses);
         break;
     }
+    /* All answers are side by side, so this keeps every one of them away. */
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(app.body); i++)
+        if (same(lv_obj_get_user_data(lv_obj_get_child(app.body, i)), "confirmed")) {
+            answer_away(lv_obj_get_child(app.body, i));
+            break;
+        }
     cJSON_Delete(request);
 }
 

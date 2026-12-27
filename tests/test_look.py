@@ -265,19 +265,28 @@ class Look(unittest.TestCase):
             self.assertEqual(found.get(f"mesh:load:{index}", False), name != loaded)
 
     @unittest.skipUnless(NEW_LOOK, "For the new look")
-    def test_a_double_tap_never_confirms_what_cannot_be_undone(self):
-        """The second tap at the same place must miss the answer that loses something."""
+    def test_a_double_tap_never_answers_a_question(self):
+        """The second tap at the same place must miss the answer, whatever the question is."""
         steps = {"cancel_print", "failed_print_cancel", "motor_toggle", "usb_format", "bridge_delete", "reset_spool",
                  "cancel_edit", "restart:klipper", "restart:firmware", "system_reboot", "update_install", "exclude",
-                 "first_run:skip"}
+                 "first_run:skip", "calibrate:tilt", "calibrate:save", "load", "release", "unload",
+                 "boot_select:creality", "mesh:delete:0", "file_delete"}
         answers = ("confirmed", "update_confirm", "skip_confirm", "first_run:skip_confirm")
         seen = set()
-        for screen in screens.SCREENS:
+        # Some lists start with a step that is not on the page: reach these questions by touch.
+        reached = [dict(name=page + " " + do[-1], case=case, page=page, do=do, change={}, bed=False)
+                   for case, page, do in (
+                       ("mesh", "mesh", ["mesh:delete:0"]), ("mesh", "mesh", ["mesh:rename:0", "key_done"]),
+                       ("idle", "file", ['file_delete:{"action":"file","path":"Demo print.gcode"}']),
+                       ("idle", "recordings",
+                        ['file_delete:{"action":"delete_recording","path":"Storage tray.mp4"}']))]
+        for screen in [*screens.SCREENS, *reached]:
             page, data, actions = screens.prepare(screen)
             step = actions[-1] if actions else None
-            if screen["bed"] or screen["name"] == "Update question, filament loaded" or not isinstance(step, str) or not (
-                    step in steps or step.startswith(("mesh:delete:", "file_delete:"))):
+            if screen["bed"] or screen["name"] == "Update question, filament loaded" or not isinstance(step, str):
                 continue
+            if step not in steps and not any(item["action"] in answers for item in render(page, data, actions)[0]):
+                continue  # Not a question
             with self.subTest(screen=screen["name"]):
                 before = {item["action"]: item["rect"] for item in render(page, data, actions[:-1])[0]}
                 if step not in before:
@@ -290,8 +299,8 @@ class Look(unittest.TestCase):
                     self.assertEqual(len(chosen), 1, tap)
                     x, y, w, h = chosen[0]
                     self.assertFalse(x - 8 <= tap[0] < x + w + 8 and y - 8 <= tap[1] < y + h + 8, (tap, chosen))
-                seen.add(step)
-        self.assertEqual(steps - seen, set())
+                seen.add(step.split(":{")[0])
+        self.assertEqual((steps | {"key_done"}) - seen, set())  # The last one renames a bed map
 
     def test_replaced_originals_have_not_changed(self):
         now = fingerprints()

@@ -786,6 +786,17 @@ const char *look_visible_page(const char *route) {
 /* Pages without their own layout were drawn 674 wide. */
 enum { ORIGINAL_WIDTH = 674 };
 
+/* "Clean and park" moves the head. Until it has been on the screen for a moment,
+ * a tap there was meant for the page before it. */
+static struct {
+    bool shown;
+    uint32_t since;
+} hands_out;
+
+bool look_brush_wait(void) {
+    return hands_out.shown && lv_tick_elaps(hands_out.since) < 700;
+}
+
 /* First setup opens one page of the settings, which has no navigation then. */
 bool look_in_setup(void) {
     return !strcmp(app.route, "cartographer") && app.history_count &&
@@ -793,6 +804,8 @@ bool look_in_setup(void) {
 }
 
 void look_place(void) {
+    if (strcmp(app.route, "nozzle_brush"))
+        hands_out.shown = false;
     int left = look_in_setup() ? WIZARD_LEFT : GRID_LEFT;
     lv_obj_set_pos(app.content, left, 0);
     lv_obj_set_size(app.content, WIDTH - left, HEIGHT);
@@ -1003,6 +1016,10 @@ static void brushing_words(const char *message, int left, int width) {
 }
 
 bool look_status(const StatusScreen *screen) {
+    bool hands = screen->brush == BRUSH_HANDS_CLEAR;
+    if (hands && !hands_out.shown)
+        hands_out.since = lv_tick_get();
+    hands_out.shown = hands;
     look_page();
     memset(&cleaning, 0, sizeof(cleaning));
     /* Nozzle cleaning is a normal page; everything else here is a problem. */
@@ -1082,12 +1099,14 @@ bool look_status(const StatusScreen *screen) {
     /* Stopping is always possible, but it is not the next step. */
     bool main = !screen->no_main_button &&
                 !(screen->primary_action && !strcmp(screen->primary_action, "brush:CANCEL"));
-    status_action(screen->primary_label, screen->primary_action, 2, main);
+    /* "Done" was at the right end a moment ago, so that place stays empty then. */
+    status_action(screen->primary_label, screen->primary_action, hands ? 6 : 2, main);
     return true;
 }
 
 /* Updates and lost connections, without the navigation. */
 bool look_progress_screen(const char *title, const PresentationPolicy *policy) {
+    hands_out.shown = false;
     PresentationStage stage = policy->stage;
     bool complete = stage == PRESENTATION_PACKAGE_COMPLETE;
     bool logs = stage == PRESENTATION_LOG_EXPORT, reboot = stage == PRESENTATION_SYSTEM_REBOOT;
