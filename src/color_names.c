@@ -136,16 +136,30 @@ static double difference(unsigned first, unsigned second) {
     double rotation = -2 * chroma_weight(chroma) * sin(radians(60 * exp(-bend * bend)));
     return sqrt(dl * dl + dc * dc + dh * dh + rotation * dc * dh);
 }
+/* Neighbors that red-green colorblind people can't tell apart, so the warning
+ * has to say it. Elsewhere, two names this close are likely the same filament. */
+static bool easily_confused(Family a, Family b) {
+    static const Family pairs[][2] = {
+        {BLUE, PURPLE}, {YELLOW, ORANGE}, {GREEN, BROWN}, {RED, BROWN},
+        {RED, GREEN},   {YELLOW, BROWN},  {YELLOW, GREEN}};
+    for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++)
+        if ((a == pairs[i][0] && b == pairs[i][1]) || (a == pairs[i][1] && b == pairs[i][0]))
+            return true;
+    return false;
+}
 ColorMatch color_compare(const char *wanted, const char *actual) {
     /* Slicer defaults rarely equal the real filament, so prefer silence: a shade of
      * the same family only counts as different when it is very far away. */
-    const double match = 15, other_family = 20, same_family = 40;
+    const double match = 15, confused = 6, other_family = 20, same_family = 40;
     unsigned first, second;
     if (!parse(wanted, &first) || !parse(actual, &second))
         return COLOR_UNKNOWN;
     const Reference *a = nearest(first), *b = nearest(second);
     double distance = difference(first, second);
-    if (distance >= (a->family == b->family ? same_family : other_family))
+    double limit = a->family == b->family                 ? same_family
+                   : easily_confused(a->family, b->family) ? confused
+                                                           : other_family;
+    if (distance >= limit)
         return COLOR_DIFFERENT;
     return distance < match && !strcmp(a->name, b->name) ? COLOR_MATCH : COLOR_NEAR;
 }

@@ -53,6 +53,17 @@ class ColorNames(unittest.TestCase):
         self.assertEqual(len(names), 18)
         self.assertEqual(len(set(names)), 18, names)
 
+    def test_pairs_red_green_colorblind_people_confuse_are_called_out(self):
+        for wanted, actual in (("2242C7", "5035CE"), ("1E60E0", "7E57C2"), ("0A2989", "3A1050"),
+                               ("F7E840", "F39C12"), ("E0B020", "F39C12"), ("4B6120", "6F4A2F"),
+                               ("5C5A1E", "7A4B1E"), ("9A3324", "7A4B1E"), ("5C5A1E", "4B6120"),
+                               ("0000FF", "800080")):
+            self.assertEqual(self.compare(wanted, actual), "different", (wanted, actual))
+            self.assertEqual(self.compare(actual, wanted), "different", (actual, wanted))
+        # Two shades of one color stay quiet.
+        for wanted, actual in (("0000FF", "1E88E5"), ("FFFF00", "F7E840"), ("8B4513", "7B4B2A")):
+            self.assertNotEqual(self.compare(wanted, actual), "different", (wanted, actual))
+
     def test_references_name_themselves(self):
         rows = references()
         self.assertEqual(len({rgb for _, _, rgb in rows}), len(rows))
@@ -92,7 +103,6 @@ class ColorNames(unittest.TestCase):
         for wanted, actual in (("0000FF", "1E88E5"), ("00FF00", "008000"), ("00FF00", "4CAF50"),
                                ("FF0000", "9A3324"), ("00FFFF", "00A6A6"), ("808080", "C0C0C0"),
                                ("008000", "1F4D2B"), ("9E007E", "D15AA5"), ("000000", "3C3C3C"),
-                               ("9A3324", "7A4B1E"), ("5C5A1E", "7A4B1E"), ("5C5A1E", "4B6120"),
                                ("800080", "9E007E"), ("FFFFFF", "C0C0C0")):
             self.assertEqual(self.compare(wanted, actual), "near", (wanted, actual))
 
@@ -102,10 +112,7 @@ class ColorNames(unittest.TestCase):
             self.assertEqual(self.compare(wanted, actual), "match", (wanted, actual))
 
     def test_limits_sit_between_close_measurements(self):
-        # Blue and purple differ by 19.8, just under the limit for another family; dark blue
-        # and purple by 20.1, just over it. Same family: green 34.5 and light blue 48.3.
-        self.assertEqual(self.compare("0000FF", "800080"), "near")
-        self.assertEqual(self.compare("0A2989", "800080"), "different")
+        # Same family: green 34.5 and light blue 48.3, either side of the limit.
         self.assertEqual(self.compare("00FF00", "008000"), "near")
         self.assertEqual(self.compare("90CAF9", "0000FF"), "different")
 
