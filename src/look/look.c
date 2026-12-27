@@ -1,5 +1,5 @@
 /* The new look: colors, shared controls, navigation and status pages. */
-#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #define LOOK_OWN_PALETTE
 #include "../screen.h"
 #include "../location.h"
@@ -11,6 +11,10 @@
 
 /* Already on the grid, so look_finish() leaves it alone. */
 #define PLACED LV_OBJ_FLAG_USER_3
+
+static bool starts(const char *text, const char *start) {
+    return !strncmp(text, start, strlen(start));
+}
 
 static lv_color_t rgb(unsigned value) {
     return lv_color_hex(value);
@@ -63,6 +67,23 @@ static const struct {
     {0x77bfa8, LOOK_LIGHT},
     {0x70c5b2, LOOK_LIGHT},
     {0x233b42, LOOK_TILE},
+    /* Pictures of the printer: grays, and white for what they point at. */
+    {0x10162a, 0x14171a},
+    {0x1c2130, 0x1a1d20},
+    {0x262a35, 0x262a2e},
+    {0x343946, 0x30353a},
+    {0x4a4f5d, 0x4b5259},
+    {0x7a4a18, LOOK_OFF},
+    {0x8d92a0, 0x8d949b},
+    {0xe4e6ec, 0xc9ced3},
+    {0xff8a00, 0xffffff},
+    {0xff5c5c, LOOK_LIGHT},
+    {0x7d8794, LOOK_OFF},
+    {0x6d3030, 0x30353a}, /* The sock */
+    {0xd9a0a0, LOOK_OFF},
+    {0xb9bec9, 0xb9bfc5},
+    {0xd9a520, LOOK_LIGHT}, /* The brush */
+    {0xa9743a, LOOK_OFF},
     /* Now in progress. */
     {0x74aaff, LOOK_SAND},
     {0x5ba6ff, LOOK_SAND},
@@ -100,6 +121,72 @@ static bool light(lv_color_t color) {
     return lv_color_brightness(color) > 120;
 }
 
+/* ---- Words ---- */
+
+const char *look_words(const char *original) {
+#define SAY(from, to) {from, to, false},
+#define SAY_PART(from, to) {from, to, true},
+    static const struct {
+        const char *from, *to;
+        bool part;
+    } words[] = {
+#include "words.def"
+    };
+    static char result[2048];
+    if (!original || !*original)
+        return original;
+    for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
+        if (!words[i].part) {
+            if (*original == *words[i].from && !strcmp(original, words[i].from))
+                return words[i].to;
+            continue;
+        }
+        const char *found = strstr(original, words[i].from);
+        if (found) {
+            snprintf(result, sizeof(result), "%.*s%s%s", (int)(found - original), original,
+                     words[i].to, found + strlen(words[i].from));
+            return result;
+        }
+    }
+    return original;
+}
+
+static int text_lines(const lv_font_t *font, const char *value, int width) {
+    lv_point_t size;
+    lv_txt_get_size(&size, value, font, 0, 0, width, LV_TEXT_FLAG_NONE);
+    return size.y / font->line_height;
+}
+
+/* Small notes on these pages grow as far as they still take the same lines. */
+const lv_font_t *look_font(const lv_font_t *font, const char *value, int width) {
+    static const char *const pages[] = {"mesh", "parts", "timezone"};
+    static const lv_font_t *const sizes[] = {&font_ui_12, &font_ui_13, &font_ui_14,
+                                             &font_ui_15, &font_ui_16, &font_ui_17};
+    int now = 0, best = 5;
+    while (now < 4 && sizes[now] != font)
+        now++;
+    bool page = false;
+    for (unsigned i = 0; i < sizeof(pages) / sizeof(pages[0]); i++)
+        page |= !strcmp(app.route, pages[i]);
+    if (!page || now == 4 || !value || !*value)
+        return font;
+    value = look_words(value);
+    int lines = text_lines(font, value, width);
+    while (best > now && text_lines(sizes[best], value, width) > lines)
+        best--;
+    return sizes[best];
+}
+
+/* The gray version of a picture, if build.py made one. */
+const char *look_image(const char *path) {
+    static char other[1400];
+    const char *name = strrchr(path, '/');
+    if (!name || !starts(name, "/status-"))
+        return path;
+    snprintf(other, sizeof(other), "%.*s/look-%s", (int)(name - path), path, name + 1);
+    return access(other, R_OK) ? path : other;
+}
+
 /* ---- Shared controls ---- */
 
 /* What lies on a panel needs its own shade; what lies on the page is a panel itself. */
@@ -133,22 +220,14 @@ void look_box(lv_obj_t *object, bool selected) {
     lv_obj_set_style_opa(object, 140, LV_STATE_DISABLED);
 }
 
-static bool starts(const char *text, const char *start) {
-    return !strncmp(text, start, strlen(start));
-}
-
 /* What "selected" means depends on the control: the main button of a page, one
  * of several choices, or the item that the buttons below act on. */
 typedef enum { MAIN_BUTTON, CHOICE, ITEM, PLAIN } Selection;
 static Selection selection(const char *action) {
     static const char *const items[] = {"slot:", "mapping_set:", "part:", "timezone_pick:"};
-    static const char *const choices[] = {"step:",
-                                          "filter:",
-                                          "temp_draft:",
-                                          "unit:",
-                                          "parts:",
-                                          "key_shift",
-                                          "{\"action\":\"preference\""};
+    static const char *const choices[] = {
+        "step:",  "filter:",   "temp_draft:", "unit:",
+        "parts:", "key_shift", "skip_pick:",  "{\"action\":\"preference\""};
     for (unsigned i = 0; i < sizeof(items) / sizeof(items[0]); i++)
         if (starts(action, items[i]))
             return ITEM;
@@ -590,6 +669,25 @@ void look_finish(void) {
         return;
     lv_obj_update_layout(app.content);
     stretch(app.content);
+    if (strcmp(app.route, "parts") || lv_obj_get_child_cnt(app.content) < 2)
+        return;
+    /* The outline of the chosen part would touch the words at its right edge. */
+    lv_obj_t *list = lv_obj_get_child(app.content, -1);
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(list); i++) {
+        lv_obj_t *row = lv_obj_get_child(list, i), *name = NULL;
+        int notes = 0;
+        for (unsigned n = 0; n < lv_obj_get_child_cnt(row); n++) {
+            lv_obj_t *words = lv_obj_get_child(row, n);
+            if (lv_obj_get_style_text_align(words, 0) == LV_TEXT_ALIGN_RIGHT) {
+                lv_obj_set_x(words, lv_obj_get_style_x(words, 0) - 8);
+                if (notes++)
+                    lv_obj_set_y(words, 26);
+            } else if (lv_obj_check_type(words, &lv_label_class) && *lv_label_get_text(words))
+                name = words;
+        }
+        if (notes > 1 && name) /* The larger note below needs the space. */
+            lv_obj_set_y(name, 7);
+    }
 }
 
 /* ---- Status pages: faults, bed debris, print problems, nozzle cleaning ---- */
@@ -633,8 +731,83 @@ void look_alert(lv_obj_t *card) {
     look_symbol(card, "warning", 48, lv_obj_get_style_height(card, 0) / 2, 40, LOOK_LIGHT);
 }
 
+/* Shows the words of a page as short pieces. Messages arrive as one text: what
+ * happened, then perhaps numbered steps. Returns the height. */
+static int status_words(lv_obj_t *area, const char *message, int width, bool steps, int smaller,
+                        bool bullets) {
+    char *copy = strdup(message), *rest = copy, *line;
+    static const lv_font_t *const fonts[] = {&font_ui_24, &font_ui_22, &font_ui_20, &font_ui_18};
+    const lv_font_t *title = fonts[smaller];
+    const lv_font_t *body = steps ? fonts[smaller ? smaller + 1 : 2] : title;
+    int y = 0;
+    bool first = true;
+    while (copy && (line = strsep(&rest, "\n"))) {
+        if (!*line) {
+            y += first ? 0 : 10;
+            continue;
+        }
+        if (first && steps && starts(line, "Stopped: ")) {
+            line += 9; /* The title already says so. */
+            if (*line >= 'a' && *line <= 'z')
+                *line -= 'a' - 'A';
+        }
+        first = false;
+        bool step = steps && line[0] >= '1' && line[0] <= '9' && line[1] == '.' && line[2] == ' ';
+        int left = step || bullets ? 28 : 0;
+        if (step) {
+            char number[2] = {*line, 0};
+            y += 6;
+            look_text(area, number, 0, y, 24, body, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+            line += 3;
+        } else if (bullets) {
+            lv_obj_t *dot = box(area, 6, y + body->line_height / 2 - 4, 8, 8, false);
+            lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_style_radius(dot, 4, 0);
+            lv_obj_set_style_bg_color(dot, rgb(LOOK_GRAY), 0);
+            lv_obj_set_style_border_width(dot, 0, 0);
+        }
+        lv_obj_t *label =
+            text(area, line, left, y, width - left, steps && !step ? title : body, false);
+        lv_obj_update_layout(label);
+        y += lv_obj_get_height(label) + (bullets ? 8 : 0);
+    }
+    free(copy);
+    return y;
+}
+
+static struct {
+    lv_obj_t *hot, *clock;
+} cleaning;
+
+/* Brushing: the time left, what to do, and below it what else is possible. */
+static void brushing_words(const char *message, int left, int width) {
+    char *copy = strdup(message);
+    char *note = copy ? strstr(copy, "\n\n") : NULL;
+    if (note) {
+        *note = 0;
+        note += 2;
+    }
+    look_symbol(app.content, "pending", left + 40, GRID_BODY + 44, 40, LOOK_GRAY);
+    cleaning.clock = look_text(app.content, "", left + 72, GRID_BODY + 6, 220, &font_look_60,
+                               LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    lv_obj_t *area = scroll_area(GRID_BODY + 88, GRID_BODY + GRID_BODY_HEIGHT - 6);
+    lv_obj_set_pos(area, left + 18, GRID_BODY + 88);
+    lv_obj_set_size(area, width - 24, GRID_BODY_HEIGHT - 94);
+    /* The white label at the top says that it is hot. */
+    status_words(area, copy ? copy + (starts(copy, "HOT! ") ? 5 : 0) : message, width - 40, false,
+                 2, true);
+    if (note) {
+        lv_obj_t *card = look_card(GRID_LEFT, GRID_ROW, GRID_LEFT_WIDTH, GRID_ROW_HEIGHT);
+        look_symbol(card, "cool", 40, GRID_ROW_HEIGHT / 2, 36, LOOK_GRAY);
+        lv_obj_t *label = text(card, note, 76, 0, GRID_LEFT_WIDTH - 88, &font_ui_20, false);
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, 76, 0);
+    }
+    free(copy);
+}
+
 bool look_status(const StatusScreen *screen) {
     look_page();
+    memset(&cleaning, 0, sizeof(cleaning));
     /* Nozzle cleaning is a normal page; everything else here is a problem. */
     bool problem = !screen->live_line;
     lv_obj_t *head_strip = look_card(GRID_LEFT, GRID_TOP, GRID_WIDTH, GRID_HEAD);
@@ -665,41 +838,77 @@ bool look_status(const StatusScreen *screen) {
 
     int left = GRID_LEFT + size + GRID_GAP, width = GRID_WIDTH - size - GRID_GAP;
     look_card(left, GRID_BODY, width, size);
-    lv_obj_t *area = scroll_area(GRID_BODY + 14, GRID_BODY + size - 14);
-    lv_obj_set_pos(area, left + 18, GRID_BODY + 14);
-    lv_obj_set_size(area, width - 24, size - 28);
-    char *brief = located ? location_short_message(screen->detail) : NULL;
-    text(area, brief ? brief : screen->detail, 0, 0, width - 40, &font_ui_20, false);
-    free(brief);
+    bool brushing = screen->brush == BRUSH_STROKES;
+    if (brushing)
+        brushing_words(screen->detail, left, width);
+    else {
+        lv_obj_t *area = scroll_area(GRID_BODY + 14, GRID_BODY + size - 14);
+        lv_obj_set_pos(area, left + 18, GRID_BODY + 14);
+        lv_obj_set_size(area, width - 24, size - 28);
+        char *brief = located ? location_short_message(screen->detail) : NULL;
+        const char *words = look_words(brief ? brief : screen->detail);
+        char *shown = strdup(words);
+        bool steps = shown && strstr(shown, "\n1. ");
+        /* As large as fits; what does not fit at the smallest size scrolls. */
+        for (int smaller = steps ? 0 : 1; shown && smaller < 3; smaller++) {
+            lv_obj_clean(area);
+            if (status_words(area, shown, width - 40, steps, smaller, false) <= size - 28)
+                break;
+        }
+        free(shown);
+        free(brief);
+    }
 
     bool three = screen->tertiary_label != NULL;
-    status_action(screen->secondary_label, screen->secondary_action, three ? 6 : 4, false);
-    status_action(screen->tertiary_label, screen->tertiary_action, 4, false);
+    if (brushing) { /* One column each, next to the note on the left. */
+        look_action(action_icon(screen->secondary_action), screen->secondary_label, 4, 1,
+                    screen->secondary_action, TILE_PLAIN);
+        look_action(action_icon(screen->tertiary_action), screen->tertiary_label, 3, 1,
+                    screen->tertiary_action, TILE_PLAIN);
+    } else {
+        status_action(screen->secondary_label, screen->secondary_action, three ? 6 : 4, false);
+        status_action(screen->tertiary_label, screen->tertiary_action, 4, false);
+    }
     status_action(screen->primary_label, screen->primary_action, 2, true);
     return true;
 }
 
-/* The temperature and time while cleaning by hand: dark on white, because the
- * nozzle is hot. */
+/* The temperature while cleaning by hand: dark on white, because the nozzle is
+ * hot. The original's one-line label stays, hidden, for its own updates. */
 void look_brush_live(void) {
     const char *stage = S("status.nozzle_brush.stage");
-    bool hot =
-        !strcmp(stage, "heating") || !strcmp(stage, "brushing") || !strcmp(stage, "hands_clear");
-    lv_obj_t *label = app.brush_live;
-    lv_obj_t *pill = box(app.content, GRID_LEFT + GRID_WIDTH - 332, GRID_TOP + 4, 328, 56, false);
+    lv_obj_add_flag(app.brush_live, LV_OBJ_FLAG_HIDDEN);
+    if (strcmp(stage, "heating") && strcmp(stage, "brushing") && strcmp(stage, "hands_clear"))
+        return;
+    const int width = 200;
+    lv_obj_t *pill =
+        box(app.content, GRID_LEFT + GRID_WIDTH - width - 4, GRID_TOP + 4, width, 56, false);
     lv_obj_clear_flag(pill, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_radius(pill, 11, 0);
     lv_obj_set_style_border_width(pill, 0, 0);
-    if (!hot) {
-        lv_obj_add_flag(pill, LV_OBJ_FLAG_HIDDEN);
-        return;
-    }
     fill(pill, rgb(LOOK_LIGHT));
-    look_symbol(pill, "flame", 30, 28, 30, LOOK_LIGHT);
-    lv_obj_set_parent(label, pill);
-    lv_obj_set_width(label, 268);
-    lv_obj_set_style_text_font(label, &font_ui_24, 0);
-    lv_obj_set_style_text_color(label, rgb(LOOK_BACK), 0);
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_set_pos(label, 54, (56 - font_ui_24.line_height) / 2);
+    look_symbol(pill, "flame", 28, 28, 30, LOOK_LIGHT);
+    cleaning.hot = look_text(pill, "", 50, (56 - font_ui_24.line_height) / 2, width - 56,
+                             &font_ui_24, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    look_status_refresh();
+}
+
+static void show(lv_obj_t *label, const char *value) {
+    if (label && strcmp(lv_label_get_text(label), value))
+        lv_label_set_text(label, value);
+}
+
+void look_status_refresh(void) {
+    if (!app.brush_live)
+        return;
+    char value[40];
+    double now = N("status.extruder.temperature");
+    int left = (int)N("status.nozzle_brush.remaining");
+    if (!strcmp(S("status.nozzle_brush.stage"), "heating"))
+        snprintf(value, sizeof(value), "%.0f° → %.0f°", now, N("status.nozzle_brush.target"));
+    else
+        snprintf(value, sizeof(value), "Hot %.0f°", now);
+    show(cleaning.hot, value);
+    snprintf(value, sizeof(value), "%d:%02d", left / 60, left % 60);
+    show(cleaning.clock, value);
 }

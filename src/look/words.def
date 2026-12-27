@@ -1,0 +1,136 @@
+/* Wording of the new look: SAY(original, shown).
+ *
+ * Every label passes through look_words(), so upstream's own lines stay as they
+ * are and merge cleanly. SAY replaces a whole text. SAY_PART replaces a sentence
+ * inside a longer or composed text. tests/test_look_words.py checks that every
+ * original still exists, so a line that upstream rewords shows up there.
+ *
+ * The screen is a device: plain labels, no "me", "we" or "let's", no greetings.
+ */
+
+/* First setup */
+SAY("Welcome to K2 Unlocked", "Printer setup")
+SAY("Let's get your printer ready", "Wi-Fi, features and calibration")
+SAY("It will take 15 minutes", "About 15 minutes")
+SAY("Go back", "Back")
+SAY("Skip anyway", "Skip setup")
+SAY("Let's connect you to the network", "Wi-Fi network")
+SAY("Choose your features", "Features")
+SAY("The models were trained on images from K2 printers. They are still in beta testing, so "
+    "they may miss some cases.",
+    "Still in beta testing. Some cases may be missed. Trained on images from K2 printers.")
+SAY("Want to improve it? Share photos or time-lapses at k2unlocked.org.",
+    "Photos and time-lapses help improve it: k2unlocked.org")
+SAY("Tell me what mods you have installed", "Installed mods")
+SAY("Setup interrupted. Review your settings.", "Setup interrupted. Check the settings.")
+SAY("Make sure the chamber is empty and the selected hardware is installed. Your feature and "
+    "hardware choices will be applied and Klipper will restart before calibration.",
+    "Make sure the chamber is empty and the selected hardware is installed. The chosen features "
+    "and hardware are applied, and Klipper restarts before calibration.")
+
+/* Finding a place in the printer */
+SAY("Show me where", "Find on printer")
+SAY_PART("Nobody has confirmed where it is yet.", "Location not confirmed.")
+SAY("The printer has not reported its parts yet.", "No parts reported yet.")
+SAY("Told to run, not turning", "Should run, not turning")
+
+/* Printer states */
+SAY("Please wait while the printer gets ready.", "Wait until the printer is ready.")
+SAY("Please wait while the printer prepares for movement.", "Preparing for movement.")
+SAY("Printer controls are unavailable. You can try restarting the printer control software.",
+    "Printer controls are unavailable. Restarting the printer control software may help.")
+SAY_PART("Keep your printer on", "Keep the printer on")
+SAY("You are all set!", "Update complete")
+SAY("Packages have been updated", "Packages updated")
+SAY("Trying to reconnect…", "Reconnecting…")
+SAY("Please wait…", "Working…")
+
+/* Prints */
+SAY_PART("Oh-oh… It looks like filament isn't extruding as expected. Check whether the nozzle or "
+         "extruder is blocked.",
+         "Filament isn't extruding as expected. Check whether the nozzle or extruder is blocked.")
+SAY_PART("Something appears to have gone wrong with the print. Check it before continuing",
+         "The print may have failed. Check it before continuing")
+SAY("Exclude object", "Skip object")
+SAY("Print objects", "Skip an object")
+SAY("Object exclusion becomes available during a print.", "Objects can be skipped during a print.")
+SAY("Object definitions unavailable", "No objects in this file")
+SAY("This G-code does not contain selectable object contours.",
+    "The file has no object labels. Turn on \"Exclude objects\" in the slicer.")
+SAY("Probe the bed to create your first mesh.", "Probe the bed to create the first mesh.")
+
+/* Filament */
+SAY_PART("Has Unload failed already? Then choose Release filament.",
+         "If Unload has already failed, choose Release filament.")
+SAY("Filament stuck? Use this if Unload fails", "For stuck filament, if Unload fails")
+SAY("Filament stuck?\nUse this if Unload fails", "For stuck filament,\nif Unload fails")
+SAY_PART("Heater is off. Plastic hard? Tap Reheat.", "Heater is off.\nPlastic hard: tap Reheat.")
+
+SAY("Hands clear?", "Hands out first")
+
+/* Hardware */
+SAY_PART("Please check Klipper logs for details.", "Check the Klipper logs for details.")
+SAY("Please make sure Cartographer 3D is connected properly.\nGuides: k2unlocked.org",
+    "Check that Cartographer 3D is connected properly.\nGuides: k2unlocked.org")
+SAY("Please enter the Cartographer coil offsets.", "Enter the Cartographer coil offsets.")
+SAY("Unload the filament before changing the hotend setting. Open the Filament screen now?",
+    "Unload the filament before changing the hotend setting.")
+SAY("It's installed", "Installed")
+SAY("Restarting Klipper. Please wait for the printer to reconnect",
+    "Restarting Klipper. Wait until the printer reconnects")
+SAY("Heating the nozzle and saving PID settings. Please wait.",
+    "Heating the nozzle and saving PID settings.")
+SAY("Applying settings and restarting Klipper. Please wait.",
+    "Applying settings and restarting Klipper.")
+
+/* Updates and storage */
+SAY("Unload the filament, then come back here\nto update the firmware",
+    "Unload the filament first,\nthen update the firmware")
+SAY("This update removes extra software you installed\nand any local system changes.\n\n"
+    "Your printer will restart. Keep it on until\nthe update finishes.",
+    "This update removes extra installed software\nand any local system changes.\n\n"
+    "The printer will restart. Keep it on until\nthe update finishes.")
+SAY("When your printer is idle, it installs new K2 packages and updates existing ones.\n\n"
+    "You'll get a separate notification when new firmware is available. You choose when to "
+    "install it.",
+    "Installs new K2 packages and updates existing ones while the printer is idle.\n\n"
+    "New firmware shows a separate notice and is only installed on request.")
+SAY("Your K2 packages are up to date.", "K2 packages are up to date.")
+SAY_PART("Installing the full firmware will restart your printer.",
+         "Installing the full firmware will restart the printer.")
+SAY_PART("\nYou can now eject the USB drive.", "\nThe USB drive can now be ejected.")
+SAY("You can remove the USB drive.", "The USB drive can be removed.")
+
+/* Network and services */
+SAY("Turn on Creality Print to connect to this printer from a computer on the same local "
+    "network.\n\nYou can print locally without a Creality Cloud account.",
+    "Turn on Creality Print to connect to this printer from a computer on the same local "
+    "network.\n\nLocal printing works without a Creality Cloud account.")
+SAY("Remove the saved Cloud credentials from this printer?\n\nYour Cloud account and local "
+    "Creality Print settings will stay the same.",
+    "Remove the saved Cloud credentials from this printer?\n\nThe Cloud account and local "
+    "Creality Print settings stay the same.")
+SAY("This printer is registered. Turn on Creality Cloud for remote access.\n\nTurning it off "
+    "keeps your registration.",
+    "This printer is registered. Turn on Creality Cloud for remote access.\n\nTurning it off "
+    "keeps the registration.")
+SAY("Creality Bridge connects your printer to Creality Print, Creality Cloud, or both.\n\n"
+    "Use Creality Print to monitor and control your printer from a local computer, or use the "
+    "Creality Cloud mobile app or website to do it remotely.",
+    "Creality Bridge connects this printer to Creality Print, Creality Cloud, or both.\n\n"
+    "Creality Print controls the printer from a local computer. The Creality Cloud app or "
+    "website does it remotely.")
+SAY("Record time-lapse videos of your prints with the printer camera.",
+    "Records time-lapse videos of prints with the printer camera.")
+SAY("Username: root\nDefault password: k2unlocked\n\nChange the default password the next time "
+    "you connect to the printer over SSH.",
+    "Username: root\nDefault password: k2unlocked\n\nChange the default password at the next SSH "
+    "login.")
+SAY_PART("Help improve it by uploading photos of debris or leftover prints on the bed at "
+         "https://k2unlocked.org/",
+         "Photos of debris or leftover prints on the bed help improve it: "
+         "https://k2unlocked.org/")
+SAY_PART("Help improve it: upload failed-print photos or time-lapses at https://k2unlocked.org/",
+         "Photos and time-lapses of failed prints help improve it: https://k2unlocked.org/")
+SAY_PART("Print Watch pauses the print so you can check whether the nozzle or extruder is clogged.",
+         "Print Watch pauses the print. Then check whether the nozzle or extruder is clogged.")

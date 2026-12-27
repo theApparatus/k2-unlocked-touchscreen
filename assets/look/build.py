@@ -15,12 +15,12 @@ HERE = Path(__file__).resolve().parent
 EXTRA = {
     "house": (30,), "lock": (22,), "brush": (32,), "warning": (34, 38, 40), "printer-unavailable": (38,),
     "move": (34,), "thermometer": (34,), "fan": (32, 34), "cfs": (28, 34), "disc-3": (34,), "gauge": (34,),
-    "activity": (34,), "monitor": (34,), "wifi": (34,), "hard-drive": (34,), "puzzle": (34,), "nozzle": (34, 36),
+    "activity": (34,), "monitor": (34,), "wifi": (34,), "hard-drive": (34,), "puzzle": (34,), "nozzle": (18, 22, 26, 34, 36),
     "settings": (34,), "history": (34, 38), "folder-open": (34, 38), "video": (34,), "model": (34, 96),
     "nozzle-heat": (32, 38), "bed": (32, 38), "chamber": (32, 38), "layers": (24, 28), "check": (30, 38, 46),
     "play": (38,), "pause": (38,), "square": (38,), "skip-object": (38,), "lightbulb": (38,),
     "lightbulb-off": (38,), "load": (36, 38), "unload": (36, 38), "pencil": (38,), "sliders-horizontal": (38,),
-    "trash-2": (38,), "back": (34, 38), "close": (38,), "restart": (38,), "flame": (30, 38), "cool": (36, 38),
+    "trash-2": (38,), "back": (34, 38), "close": (30, 38), "restart": (38,), "flame": (30, 38), "cool": (36, 38),
     "droplets": (32,), "bed-mesh": (36, 38), "motor-off": (38,), "motor-on": (38,), "arrow-right": (28, 30), "arrow-up": (30,),
     "arrow-down": (30,), "arrow-left": (30,), "pending": (28, 40), "chevron-down": (28,), "information": (38,),
 }
@@ -77,6 +77,22 @@ def printer(out):
         f"enum {{ PRINTER_SPOOLS_X = {strip[0] - left}, PRINTER_SPOOLS_Y = {strip[1] - top} }};\n")
 
 
+def gray_pictures(out):
+    """Drawings of the printer without their blue and orange. What was a bright warning color
+    becomes white, so that it still stands out."""
+    from PIL import Image
+
+    for source in sorted(out.glob("status-*.png")):
+        image = Image.open(source).convert("RGBA")
+        pixels = []
+        for red, green, blue, alpha in image.getdata():
+            strong = max(red, green, blue) - min(red, green, blue) > 90 and max(red, green, blue) > 150
+            level = 241 if strong else round(.299 * red + .587 * green + .114 * blue)
+            pixels.append((level, min(255, level + 2), min(255, level + 4), alpha))
+        image.putdata(pixels)
+        image.save(out / f"look-{source.name}")
+
+
 def reel_spokes(out, size):
     """Like the smaller ones build_assets.py draws."""
     import math
@@ -125,4 +141,5 @@ def build(dependencies, inventory, out):
         subprocess.run(["rsvg-convert", "-w", "38", "-h", "38", str(HERE / "icons" / f"{name}.svg"),
                         "-o", str(out / f"look-nav-{name}-38.png")], check=True)
     printer(out)
+    gray_pictures(out)
     reel_spokes(out, 92)

@@ -2,6 +2,7 @@
  *
  * The backend supplies the parts and their states; nothing here is specific to
  * one part. Every state has its own words and icon, never only a colour. */
+#define LOOK_FIXED_COLORS
 #include "parts.h"
 #include "location.h"
 #include "print_head.h"

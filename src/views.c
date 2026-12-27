@@ -4016,6 +4016,7 @@ bool views_control_key(const char *action, char *key, size_t size) {
                               {"save_config", "save_config"},
                               {"system_reboot", "system_reboot"},
                               {"exclude", "exclude"},
+                              {"skip_confirm", "exclude"}, /* Look page */
                               {"scan_wifi", "wifi_scan"},
                               {"timezone_apply", "timezone"},
                               {"timelapse_on", "timelapse"},
@@ -4080,7 +4081,7 @@ static void bridge_feature_toggle(bool cloud) {
 }
 
 void views_action(const char *a) {
-    if (location_action(a) || parts_action(a) || nozzle_brush_action(a))
+    if (look_command(a) || location_action(a) || parts_action(a) || nozzle_brush_action(a))
         return;
     if (!strcmp(a, "failed_print_continue") || !strcmp(a, "failed_print_cancel")) {
         cJSON *prompt = J("gcode_prompt");

@@ -2956,6 +2956,10 @@ while True:
   data['status']['print_stats']={'state':'paused','filename':'part.gcode'}
   data['status']['exclude_object']={'objects':[{'name':'Part_1','polygon':[[40,75],[90,75],[90,225],[40,225]]}],
                                     'excluded_objects':[]}
+  # The new look offers Stop instead of skipping the only object, so it needs another one.
+  data['status']['exclude_object']['objects']+=at(
+   [],[{'name':'Part_0','polygon':[[125,275],[175,275],[175,325],[125,325]]}])
+  skipping=at([{'tap':[310,190]},'exclude','confirmed'],[{'tap':[225,231]},'exclude','skip_confirm'])
   data['gcode_prompt']={'id':8,'title':'Print needs attention',
    'detail':'Something appears to have gone wrong with the print. Check it before continuing.',
    'buttons':[{'label':'Continue print','script':'RESUME','style':'primary'},
@@ -2977,20 +2981,19 @@ while True:
   self.assertTrue(any(item['action']=='failed_print_continue' for item in items))
   items,_=self.render('failed_print',actions=['route:move'],data=data)
   self.assertTrue(any(item['action']=='failed_print_continue' for item in items))
-  _,commands=self.render('failed_print',actions=['route:objects',{'tap':[310,190]},
-                                                 'exclude','confirmed'],data=data)
+  _,commands=self.render('failed_print',actions=['route:objects',*skipping],data=data)
   self.assertIn({'action':'exclude','names':['Part_1'],'confirm':True},commands)
   completed=copy.deepcopy(data)
   completed['results']=[{'id':900,'action':'exclude','success':True}]
   completed['result']=completed['results'][0]
-  items,_=self.render('failed_print',actions=['route:objects',{'tap':[310,190]},
-                                              'exclude','confirmed',{'snapshot':completed}],data=data)
+  completed['status']['exclude_object']['excluded_objects']=['Part_1']
+  items,_=self.render('failed_print',actions=['route:objects',*skipping,{'snapshot':completed},
+                                              *at([],['back'])],data=data)
   self.assertTrue(any(item['action']=='failed_print_continue' for item in items))
   failed=copy.deepcopy(data)
   failed['results']=[{'id':901,'action':'exclude','success':False,'error':'Object unavailable'}]
   failed['result']=failed['results'][0]
-  items,_=self.render('failed_print',actions=['route:objects',{'tap':[310,190]},
-                                              'exclude','confirmed',{'snapshot':failed}],data=data)
+  items,_=self.render('failed_print',actions=['route:objects',*skipping,{'snapshot':failed}],data=data)
   self.assertTrue(any(item['action']=='back' for item in items))
   self.assertFalse(any(item['action']=='failed_print_continue' for item in items))
   multiple=copy.deepcopy(data)
@@ -2999,9 +3002,11 @@ while True:
   completed_multiple=copy.deepcopy(multiple)
   completed_multiple['results']=[{'id':902,'action':'exclude','success':True}]
   completed_multiple['result']=completed_multiple['results'][0]
-  items,commands=self.render('failed_print',actions=['route:objects',{'tap':[310,190]},
-      {'tap':at([415,190],[411,190])},'exclude','confirmed',{'snapshot':completed_multiple}],data=multiple)
-  self.assertIn({'action':'exclude','names':['Part_1','Part_2'],'confirm':True},commands)
+  items,commands=self.render('failed_print',actions=['route:objects',{'tap':at([310,190],[225,231])},
+      *at([{'tap':[415,190]},'exclude','confirmed',{'snapshot':completed_multiple}],
+          # One at a time: the second choice replaces the first.
+          [{'tap':[319,231]},'exclude','skip_confirm',{'snapshot':completed_multiple},'back'])],data=multiple)
+  self.assertIn({'action':'exclude','names':at(['Part_1','Part_2'],['Part_2']),'confirm':True},commands)
   self.assertTrue(any(item['action']=='failed_print_continue' for item in items))
   items,_=self.render('failed_print',actions=['route:home'],data=data)
   self.assertTrue(any(item['action']=='route:failed_print' for item in items))
@@ -3539,22 +3544,25 @@ while True:
   spec=importlib.util.spec_from_file_location('demo_snapshot',ROOT/'developer-tools/demo_snapshot.py')
   demo=importlib.util.module_from_spec(spec);spec.loader.exec_module(demo)
   data=demo.preview_scenario('printing')
-  items,commands=self.render('objects',[{'tap':[310,190]},'exclude','confirmed'],data=data)
+  items,commands=self.render('objects',[{'tap':at([310,190],[162,190])},'exclude',at('confirmed','skip_confirm')],data=data)
   self.assertIn({'action':'exclude','names':['Part_1'],'confirm':True},commands)
   self.assertFalse(any(i['action']=='back' and i['rect'][1]<100 for i in items))
-  selection=[{'tap':[310,190]},'exclude']
-  items,commands=self.render('objects',selection+['close'],data=data)
+  selection=[{'tap':at([310,190],[162,190])},'exclude']
+  items,commands=self.render('objects',selection+[at('close','skip_cancel')],data=data)
   self.assertFalse(any(c['action']=='exclude' for c in commands))
   self.assertTrue(any(i['action']=='exclude' for i in items))
   failed=copy.deepcopy(data)
   failed['results']=[{'id':901,'action':'exclude','success':False,'error':'Object unavailable'}]
   failed['result']=failed['results'][0]
-  items,_=self.render('objects',selection+['confirmed',{'snapshot':failed}],data=data)
+  items,_=self.render('objects',selection+[at('confirmed','skip_confirm'),{'snapshot':failed},*at([],['close'])],data=data)
   self.assertTrue(any(i['action']=='exclude' for i in items))
   completed=copy.deepcopy(data)
   completed['results']=[{'id':900,'action':'exclude','success':True}]
   completed['result']=completed['results'][0]
-  items,_=self.render('objects',selection+['confirmed',{'snapshot':completed}],data=data)
+  completed['status']['exclude_object']['excluded_objects']=['Part_1']
+  # The new look stays on the page, where the object is now marked.
+  items,_=self.render('objects',selection+[at('confirmed','skip_confirm'),{'snapshot':completed},
+                                           *at([],['back'])],data=data)
   self.assertTrue(any(i['action']=='home_fans' for i in items))
   self.assertFalse(any(i['action']=='exclude' for i in items))
 

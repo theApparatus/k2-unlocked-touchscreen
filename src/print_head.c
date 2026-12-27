@@ -1,5 +1,6 @@
 /* The shapes follow the K2 Plus and K2 Pro manuals (section 1.2), which show the
  * same head, and the photos in Creality's repair guides. */
+#define LOOK_FIXED_COLORS
 #include "print_head.h"
 #include <math.h>
 #include <stdio.h>

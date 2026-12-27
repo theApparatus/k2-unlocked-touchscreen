@@ -7,12 +7,13 @@ from pathlib import Path
 from PIL import Image
 
 import test_native_ui
+from screen_look import at
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "developer-tools"))
 from demo_snapshot import preview_case
 
 PICTURE = (103, 84, 403, 382)
-RING = (255, 138, 0)
+RING = at((255, 138, 0), (255, 255, 255))
 FANS = {"group": "parts:fans", "cases": ("parts-fans", "parts-fans-pro")}
 SENSORS = {"group": "parts:sensors", "cases": ("parts-sensors", "parts-sensors-pro")}
 

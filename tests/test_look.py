@@ -115,12 +115,12 @@ def controls(items):
 
 
 ORIGINALS = {
-    "src/ui.c": """box text icon make_button row settings_item_toggle settings_item_selector ui_header
+    "src/ui.c": """finish_object_skip box text icon make_button row settings_item_toggle settings_item_selector ui_header
         scroll_area tab_row ui_file_tabs modal_frame navigation ui_render""",
     "src/views.c": """colour home_cfs home_spool view_home views_refresh heat_view move_view
         filament_view draw_reel_face filament_reel filament_material_label files_view file_view
         browser_row_create browser_row_content browser_row_bind browser_row_update mapping_view
-        mapping_ready display_view preview_placeholder views_render""",
+        mapping_ready display_view objects_view plate_event preview_placeholder views_render""",
     "src/status_screen.c": "status_screen_render",
     "src/nozzle_brush.c": "nozzle_brush_view nozzle_brush_refresh",
 }
@@ -147,6 +147,9 @@ def allowed(page, printing, missing, extra):
         deletes = {action for action in missing | extra if action.startswith("file_delete:")}
         missing -= deletes
         extra -= deletes
+    if page == "objects":  # A numbered list, and a picture that always fits, instead of zooming.
+        extra = {action for action in extra if not action.startswith("skip_pick:")}
+        missing -= {"zoom:in", "zoom:out", "zoom:fit"}
     if page == "file":
         extra = {action for action in extra
                  if not action.startswith(("file_open:", "route:recordings", "route:files"))}

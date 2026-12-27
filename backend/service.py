@@ -2079,7 +2079,7 @@ class Service:
             ):
                 raise ValueError("Invalid object exclusion")
             self.gcode(
-                "\n".join(self.action_command("print.exclude", name=json.dumps(name))
+                "\n".join(self.action_command("print.exclude", name=json.dumps(name, ensure_ascii=False))
                           for name in names)
             )
         elif action == "files":

@@ -152,7 +152,7 @@ lv_obj_t *text(lv_obj_t *parent, const char *value, int x, int y, int width, con
     lv_obj_set_width(o, width);
     lv_label_set_long_mode(o, LV_LABEL_LONG_WRAP);
     lv_label_set_text(o, value ? value : "");
-    lv_obj_set_style_text_font(o, font, 0);
+    lv_obj_set_style_text_font(o, look_font(font, value, width), 0);
     lv_obj_set_style_text_color(o, look_ink(parent, secondary ? muted : fg), 0);
     return o;
 }
@@ -160,7 +160,7 @@ lv_obj_t *ui_image_fit(lv_obj_t *parent, const char *path, int x, int y, int wid
     if (!path || !*path)
         return NULL;
     char source[1400];
-    snprintf(source, sizeof(source), "A:%s", path);
+    snprintf(source, sizeof(source), "A:%s", look_image(path));
     lv_img_header_t info;
     if (lv_img_decoder_get_info(source, &info) != LV_RES_OK || !info.w || !info.h)
         return NULL;
@@ -1506,7 +1506,7 @@ static void show_printer_recovery(bool was_faulted) {
 static void finish_object_skip(void) {
     cJSON_Delete(app.object_selection);
     app.object_selection = cJSON_CreateArray();
-    if (strcmp(app.route, "objects"))
+    if (look_keeps_objects() || strcmp(app.route, "objects"))
         return;
     if (!strcmp(presentation_print_alert_route(), "failed_print")) {
         if (app.history_count && !strcmp(app.history[app.history_count - 1], "failed_print"))
@@ -1767,6 +1767,7 @@ void ui_data(cJSON *data) {
             continue;
         result_ids[result_cursor++ % 32] = id;
         const char *result_action = jstr(result, "action", "");
+        look_result(result);
         if (app.preview_waiting && jbool(result, "rejected", false) &&
             !strcmp(app.route, result_action) && jnum(result, "preview_id", 0) == app.preview_id)
             ui_action("back");
@@ -2180,7 +2181,8 @@ void ui_render(void) {
     else
         views_render();
     restore_scroll();
-    if (current_scroll && (!strcmp(app.route, "files") || !strcmp(app.route, "recordings")))
+    if (current_scroll &&
+        (!strcmp(look_visible_page(app.route), "files") || !strcmp(app.route, "recordings")))
         files_window_report(current_scroll);
     ui_update();
     look_finish();

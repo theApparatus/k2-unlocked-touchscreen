@@ -216,7 +216,7 @@ class ScreenTests(unittest.TestCase):
         from PIL import Image
 
         left, top, size = at((103, 66, 280), (96, 88, 276))
-        data, white = self.with_stage("brushing"), (0xe4, 0xe6, 0xec)
+        data, white = self.with_stage("brushing"), at((0xe4, 0xe6, 0xec), (0xc9, 0xce, 0xd3))
         shown = []
         for frame in (0, 5):
             self.render("nozzle_brush", [{"advance_ms": 67 * frame}] if frame else [], data)
@@ -230,7 +230,7 @@ class ScreenTests(unittest.TestCase):
         data = self.with_stage("brushing")
         for step, x in at(
                 (("CANCEL", 207), ("REHEAT", 440), ("DONE", 672)),
-                (("CANCEL", 372), ("REHEAT", 540), ("DONE", 708))):
+                (("CANCEL", 498), ("REHEAT", 582), ("DONE", 708))):
             for moment in (40, 900, 1580, 2500):
                 with self.subTest(step=step, at=moment):
                     _, commands = self.buttons(

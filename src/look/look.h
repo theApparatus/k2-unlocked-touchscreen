@@ -54,7 +54,16 @@ lv_color_t look_named_color(lv_color_t given, const char *hex, const char *sourc
 LV_FONT_DECLARE(font_look_60);
 LV_FONT_DECLARE(font_look_84);
 
+/* Wording, from words.def. The result is valid until the next call. */
+const char *look_words(const char *original);
+#ifndef LOOK_OWN_PALETTE
+#define lv_label_set_text(label, value) lv_label_set_text(label, look_words(value))
+#endif
+
 /* Hooks, in the order of ui.c. */
+const lv_font_t *look_font(const lv_font_t *font, const char *value, int width);
+const char *look_image(const char *path);
+#define look_keeps_objects() true
 void look_init(void);
 lv_color_t look_accent(const char *preference);
 void look_box(lv_obj_t *object, bool selected);
@@ -79,6 +88,9 @@ void look_brush_live(void);
 /* Pages, in page_code.h. */
 bool look_home(void);
 void look_refresh(void);
+bool look_command(const char *action);
+void look_result(const cJSON *result);
+void look_status_refresh(void);
 
 /* Building blocks for the pages. x and y are screen pixels. */
 void look_page(void); /* Makes the content area start at the screen's corner. */
@@ -120,5 +132,10 @@ static inline void look_nothing(void) {}
 #define look_status(screen) false
 #define look_brush_live() look_nothing()
 #define look_home() false
+#define look_command(action) false
+#define look_result(result) look_nothing()
+#define look_keeps_objects() false
+#define look_font(font, value, width) (font)
+#define look_image(path) (path)
 #endif
 #endif

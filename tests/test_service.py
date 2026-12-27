@@ -1144,6 +1144,10 @@ class ServiceTests(unittest.TestCase):
             self.run_action("exclude", names=["other"], confirm=True)
         self.run_action("exclude", names=["part"], confirm=True)
         self.mr.run_gcode.assert_called_with('EXCLUDE_OBJECT NAME="part"')
+        # Klipper compares names as they are, so letters must not arrive as \\u escapes.
+        self.state["exclude_object"] = {"objects": [{"name": "CLIP-É 部"}]}
+        self.run_action("exclude", names=["CLIP-É 部"], confirm=True)
+        self.mr.run_gcode.assert_called_with('EXCLUDE_OBJECT NAME="CLIP-É 部"')
 
     def test_unknown_action_cannot_execute_arbitrary_gcode(self):
         with self.assertRaises(ValueError):

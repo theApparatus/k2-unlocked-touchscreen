@@ -4,6 +4,7 @@
  * artwork but looking further down, so that front and back are easy to tell
  * apart. Bed height uses the status artwork itself. Limits and landmarks come
  * from the printer's settings. */
+#define LOOK_FIXED_COLORS
 #include "location.h"
 #include "parts.h"
 #include <math.h>

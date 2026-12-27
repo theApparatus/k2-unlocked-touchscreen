@@ -972,6 +972,8 @@ static bool mapping_page(void) {
     return true;
 }
 
+#include "objects.h"
+
 /* ---- Hooks ---- */
 
 /* The default highlight is sand here, so its swatch and name say so. */
@@ -1012,6 +1014,8 @@ static bool look_view(const char *route) {
         return files_page();
     if (!strcmp(route, "mapping"))
         return mapping_page();
+    if (!strcmp(route, "objects"))
+        return objects_page();
     if (!strcmp(route, "display"))
         ui_header("Display & appearance");
     return !strcmp(route, "display") && display_page();
@@ -1021,11 +1025,14 @@ void look_reset(void) {
     if (browser.list && !browser.recording)
         list_scroll = lv_obj_get_scroll_y(browser.list);
     memset(&live, 0, sizeof(live));
+    skip_reset();
 }
 
 /* Runs after views_refresh() has updated the original labels. */
 void look_refresh(void) {
     char value[80];
+    skip_refresh();
+    look_status_refresh();
     if (live.time) {
         snprintf(value, sizeof(value), "%s", lv_label_get_text(app.time_label));
         char *rest = strstr(value, " remaining");

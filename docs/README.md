@@ -916,11 +916,16 @@ confirmed stay in the original code. Build with `-DSCREEN_LOOK=OFF` for the orig
 | `src/look/look.h` | Colors, page grid and the hooks that the original files call |
 | `src/look/look.c` | Shared controls, titles, tabs, navigation, fault and cleaning pages |
 | `src/look/page_code.h` | Home, Heat, Move, Filament, Files, print start and Display. Part of `views.c` |
+| `src/look/objects.h` | Skipping one object of a print. Part of `page_code.h` |
+| `src/look/words.def` | Wording: upstream's text and what the screen shows instead |
 | `assets/look/build.py` | Fonts and icons. `build_assets.py` runs it |
 | `tests/test_look.py` | Compares both looks: same actions, same locks |
 
 After an update from upstream, run the tests with both looks. `test_look.py` names each original
 page that changed. Its first lines explain how to record a new reference.
+
+The screen is a device: use plain labels, never "me", "we" or "let's". `tests/test_look_words.py`
+checks every text in the sources, and says when upstream has reworded one that `words.def` replaces.
 
 Icons come from Material Design Icons (Apache 2.0) and Fluidd (GPL 3.0). The font is Inter Tight
 (SIL Open Font License 1.1). Their notices are in `assets/` and ship with the package.

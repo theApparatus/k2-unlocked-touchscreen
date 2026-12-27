@@ -1,6 +1,7 @@
 /* The head follows the printer parts close-up. The heater and sensor wires leave
  * the top of the sock towards the right, seen from the front:
  * https://wiki.creality.com/en/k2-flagship-series/k2-plus/replace-hotend */
+#define LOOK_FIXED_COLORS
 #include "brush_picture.h"
 #include <math.h>
 #include <stdlib.h>
