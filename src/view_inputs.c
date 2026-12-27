@@ -23,7 +23,7 @@ static const ViewSpec views[] = {
       "status.fan_generic exhaust_fan"}},
     {"filament|edit|materials|colors|mapping|mapping_pick",
      {"slots", "materials", "metadata", "cfs_units", "status.k2_cfs.online", "status.k2_cfs.fitted",
-      "status.k2_cfs.active_slot", "status.box.boxes",
+      "status.k2_cfs.active_slot", "status.box.boxes", "status.box.startup_error",
       "status.filament_switch_sensor filament_sensor", "platform.file_thumbnail",
       "filament_activity", "status.k2_cfs.rfid_supported", "status.k2_cfs.print_locked_slots"}},
     {"files", {"files", "files_refresh", "settings"}},
