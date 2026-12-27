@@ -131,6 +131,7 @@ add("Printer", "Fans, during a print", "printing", "fans")
 add("Printer", "Tune, no print", page="tune")
 add("Printer", "Tune, printing", "printing", "tune")
 add("Printer", "Tune, paused", "printing", "tune", change=PAUSED)
+add("Printer", "Tune, no values yet", "printing", "tune", change={"status/gcode_move": {}})
 add("Printer", "Calibrate", page="calibration")
 add("Printer", "Calibrate, with bed screws", page="calibration", bed=True)
 add("Printer", "Calibrate, busy", "calibrating", "calibration")
@@ -229,6 +230,7 @@ add(F, "Edit spool, read by RFID", page="filament", do=["rfid_details"], change=
 add(F, "Edit spool, locked by the print", "printing", "filament", ["rfid_details"])
 MATERIALS = {"materials": [{"name": f"Demo {kind}", "type": kind, "nozzle_temp": 220} for kind in
                            ("PLA", "PLA-CF", "PETG", "PETG-CF", "ABS", "ASA", "TPU", "PA-CF", "PC")]}
+add(F, "Edit spool, CFS gone", page="filament", do=["edit_slot", Snap({"slots": []}), "route:edit"])
 add(F, "Choose material", page="filament", do=["edit_slot", "route:materials"], change=MATERIALS)
 add(F, "Choose material, filtered", page="filament", do=["edit_slot", "route:materials", "filter:PETG"], change=MATERIALS)
 add(F, "Choose material, nothing found", page="filament", do=["edit_slot", "route:materials", "filter:TPU"])
@@ -241,6 +243,7 @@ add("Files", "Files, refreshing", "refreshing-files", "files")
 add("Files", "Files, none", page="files", change={"files": []})
 add("Files", "Files, during a print", "printing", "files")
 add("Files", "File chosen", page="file")
+add("Files", "File chosen, but gone", page="file", change={"file": "", "metadata": {}})
 add("Files", "File chosen, being read", "file-reading", "file")
 add("Files", "File chosen, no picture", "file-no-preview", "file")
 add("Files", "File chosen, during a print", "printing", "file")
@@ -276,7 +279,10 @@ add(D, "Skip an object, last object", "printing", "objects", ["skip_pick:3", "ex
     change={"status/exclude_object/excluded_objects": ["Part_1", "Part_2"],
             "status/exclude_object/current_object": "Part_3"})
 add(D, "Skip an object, refused", "printing", "objects", SKIP, change=notice(
-    "Skip object failed", "Part_2 is still being purged. Try again after the color change."))
+    "Skipping objects failed", "Part_2 is still being purged. Try again after the color change."))
+add(D, "Skip an object, not confirmed", "printing", "objects",
+    [*SKIP, Snap({"results": [{"id": 901, "action": "exclude", "success": True}]}), {"advance_ms": 6000},
+     Snap({"results": [{"id": 901, "action": "exclude", "success": True}], "status/virtual_sdcard/progress": .5})])
 add(D, "Skip an object, no labels in the file", "printing", "objects", change={"status/exclude_object/objects": []})
 add(D, "Skip an object, no print", page="objects")
 add(D, "Print problem", "printing", "failed_print", change={**PAUSED, **prompt("Print needs attention", GONE_WRONG)})
@@ -348,10 +354,13 @@ add(S, "Creality Bridge, off", page="creality_bridge", change={"software_control
 add(S, "Hardware", page="hardware")
 add(S, "Hardware, a change to apply", page="hardware", do=["hardware_preview:dxc2"])
 add(S, "Cartographer", "cartographer-settings")
+add(S, "Cartographer, on", "cartographer-settings", change={"cartographer/enabled": True, "status/idle_timeout/state": "Ready"})
 add(S, "System", page="system")
+add(S, "System, saving boot firmware", page="system", change={"boot_firmware/pending": True})
 add(S, "Machine information", page="machine")
 add(S, "Time zone", page="timezone")
 add(S, "Time zone, other one chosen", page="timezone", do=["timezone_pick:Europe/Madrid"])
+add(S, "Time zone, none known", page="timezone", change={"timezone_presets": []})
 add(S, "Logs", page="help")
 add(S, "Logs, no USB drive", page="help", change={"platform/usb": None})
 add(S, "Restart", page="restart")
@@ -399,6 +408,11 @@ add(Q, "Notice, unload failed", "cfs-unload-failed")
 add(Q, "Notice, pull the filament out", "cfs-release-held")
 add(Q, "Notice, Wi-Fi connected", "wifi-connected", "wifi")
 add(Q, "Notice, Wi-Fi failed", "wifi-failed", "wifi")
+add(Q, "Notice, value out of range", "printing", "tune",
+    ["tune_input:speed", "number:9", "number:9", "number:9", "number:Set"])
+add(Q, "Notice, invalid color", page="filament",
+    do=["edit_slot", "route:colors", "color_hex", "key:z", "key_done"])
+add(Q, "Notice, Creality Cloud registration needed", "bridge-register", do=["bridge_cloud_toggle"])
 add(Q, "Notice, long", page="home", change=notice("Request failed", "\n".join(
     f"Line {i:02}: diagnostic information" for i in range(30))))
 add(Q, "Printer stopped", "error", "home")
