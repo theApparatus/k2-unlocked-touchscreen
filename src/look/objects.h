@@ -417,7 +417,8 @@ static void plate_tap(lv_event_t *event) {
     if (number) {
         char action[32];
         snprintf(action, sizeof(action), "skip_pick:%d", number);
-        ui_action(action);
+        if (tap_accepted(action))
+            ui_action(action);
     }
 }
 

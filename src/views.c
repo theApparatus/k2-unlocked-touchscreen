@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "color_names.h"
 #include "screen.h"
+#include "tap.h"
 #include "presentation_policy.h"
 #include "status_screen.h"
 #include "location.h"
@@ -828,7 +829,13 @@ static void slider_event(lv_event_t *e) {
     }
     if (!ui_control_current(slider))
         return;
-    if (lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED) {
+    static int before;
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED)
+        before = lv_slider_get_value(slider);
+    bool released = lv_event_get_code(e) == LV_EVENT_RELEASED, crossed = released && tap_crossed();
+    if (crossed)
+        lv_slider_set_value(slider, before, LV_ANIM_OFF);
+    if (crossed || lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED) {
         lv_obj_t *label = control->output;
         if (label) {
             char value[20];
@@ -836,7 +843,7 @@ static void slider_event(lv_event_t *e) {
             label_update(label, value);
         }
     }
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    if (released && !crossed) {
         int index = fan_index(control->name);
         fan_draft[index] = lv_slider_get_value(slider);
         fan_draft_until[index] = platform_millis() + 1500;
@@ -3413,7 +3420,7 @@ static void plate_event(lv_event_t *e) {
     if (code == LV_EVENT_PRESSING) {
         lv_point_t p;
         lv_indev_get_point(lv_indev_get_act(), &p);
-        if (abs(p.x - origin.x) + abs(p.y - origin.y) > 8)
+        if (hypot(p.x - origin.x, p.y - origin.y) >= TAP_DISTANCE)
             drag = true;
         if (drag) {
             double maximum = fmax(x1 - x0, y1 - y0) - span;
@@ -3455,7 +3462,7 @@ static void plate_event(lv_event_t *e) {
             line.width = selected ? 3 : 2;
             for (int i = 0; i < n; i++)
                 lv_draw_line(ctx, &line, &points[i], &points[(i + 1) % n]);
-        } else if (code == LV_EVENT_RELEASED && !drag && !excluded) {
+        } else if (code == LV_EVENT_RELEASED && !drag && !excluded && tap_accepted("plate")) {
             lv_point_t p;
             lv_indev_get_point(lv_indev_get_act(), &p);
             bool inside = false;

@@ -311,7 +311,7 @@ class Look(unittest.TestCase):
         data = states()["idle"]
         data["files"] = [{"path": f"part-{i:02}.gcode"} for i in range(40)]
         drag = [{"queue_touch": [600, y, True]} for y in range(430, 129, -20)]
-        scroll = [*drag, {"queue_touch": [600, 130, False]}, *[{"advance_ms": 400}] * 4]
+        scroll = [*drag, {"queue_touch": [600, 130, False]}, *[{"advance_ms": 20}] * 40]  # Until the list stands still
 
         def rows(items):
             return {item["action"]: item["rect"] for item in items
@@ -332,7 +332,7 @@ class Look(unittest.TestCase):
         def drag(start, end):
             step = 20 if end > start else -20
             return [*[{"queue_touch": [600, y, True]} for y in range(start, end, step)],
-                    {"queue_touch": [600, end, False]}, *[{"advance_ms": 400}] * 4]
+                    {"queue_touch": [600, end, False]}, *[{"advance_ms": 20}] * 40]  # Until the list stands still
 
         down, up = drag(430, 130), drag(130, 430)
         opened = [*down, 'file_open:part-10.gcode', "route:home", "route:files", *up, *up, *up]

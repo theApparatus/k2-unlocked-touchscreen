@@ -45,7 +45,7 @@ class FileBrowserWindow(unittest.TestCase):
 
     def test_scrolling_recycles_rows_and_keeps_the_clicked_path(self):
         data = self.files()
-        actions = self.drag() * 5 + [{"advance_ms": 400}]
+        actions = self.drag() * 5 + [{"advance_ms": 20}] * 40  # Until the list stands still
         items, commands = self.render("files", actions, data=data)
         rows = self.open_rows(items)
         self.assertLessEqual(len(rows), 8)
@@ -117,7 +117,7 @@ class FileBrowserWindow(unittest.TestCase):
 
     def test_return_from_preview_preserves_the_scrolled_window(self):
         data = self.files(100)
-        actions = self.drag() * 5 + [{"advance_ms": 400}]
+        actions = self.drag() * 5 + [{"advance_ms": 20}] * 40  # Until the list stands still
         items, _ = self.render("files", actions, data=data)
         visible = next(row for row in self.open_rows(items) if 100 <= row["rect"][1] <= 370)
         returned, _ = self.render("files", actions + [visible["action"], "back"], data=data)

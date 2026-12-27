@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "screen.h"
+#include "tap.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
@@ -24,6 +25,7 @@ static lv_disp_draw_buf_t draw_buffer;
 static lv_disp_drv_t display;
 /* LVGL retains the registered driver pointer for the input timer's lifetime. */
 static lv_indev_drv_t input_driver;
+static lv_indev_t *pointer;
 static int fb = -1, input = -1, ipc = -1, rotation = 90;
 static uint8_t *memory;
 static bool framebuffer_owned;
@@ -53,6 +55,7 @@ static void queue_sample(void) {
 void platform_cancel_touch(void) {
     pressed = delivered_pressed = raw_delivered_pressed = wake_touch = false;
     sample_read = sample_write = 0;
+    tap_reset();
     lv_indev_reset(NULL, NULL);
 }
 void platform_test_touch(int x, int y, bool down) {
@@ -162,6 +165,7 @@ static void read_input(lv_indev_drv_t *driver, lv_indev_data_t *data) {
             wake_touch = false;
     }
     delivered_pressed = data->state == LV_INDEV_STATE_PR;
+    tap_sample(pointer, data->point, delivered_pressed);
 }
 void platform_init(bool framebuffer, const char *device, int angle, bool use_window) {
     rotation = angle;
@@ -231,7 +235,8 @@ void platform_init(bool framebuffer, const char *device, int angle, bool use_win
     lv_indev_drv_init(&input_driver);
     input_driver.type = LV_INDEV_TYPE_POINTER;
     input_driver.read_cb = read_input;
-    lv_indev_drv_register(&input_driver);
+    input_driver.scroll_limit = TAP_DISTANCE;
+    pointer = lv_indev_drv_register(&input_driver);
 }
 void platform_pump(void) {
     if (input < 0 && *input_device && platform_millis() >= input_retry_at) {

@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "screen.h"
+#include "tap.h"
 #include "presentation_policy.h"
 #include "status_screen.h"
 #include "location.h"
@@ -107,7 +108,7 @@ static void action_event(lv_event_t *event) {
     /* A hold on the print status scrolls the message without opening history. */
     bool tap_only = app.status_label && !strcmp(action, "route:history");
     if (lv_event_get_code(event) == (tap_only ? LV_EVENT_SHORT_CLICKED : LV_EVENT_CLICKED)) {
-        if (!ui_control_current(lv_event_get_current_target(event)))
+        if (!ui_control_current(lv_event_get_current_target(event)) || !tap_accepted(action))
             return;
         char *copy = strdup(action);
         ui_action(copy);
@@ -849,7 +850,7 @@ void ui_close(void) {
 }
 static void outside(lv_event_t *e) {
     if (lv_event_get_target(e) == app.overlay && strcmp(modal_kind, "fault") &&
-        strcmp(modal_kind, "operation")) {
+        strcmp(modal_kind, "operation") && tap_accepted("outside")) {
         if (!strcmp(app.confirm, "discard"))
             app.notice_slot[0] = 0;
         close_modal();

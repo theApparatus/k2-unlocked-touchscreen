@@ -26,7 +26,7 @@ static char *read_file(const char *path) {
 int main(int argc, char **argv) {
     const char *assets = "touchscreen/assets/generated", *socket = "/tmp/k2-unlocked-screen.sock",
                *snapshot = NULL, *geometry = NULL, *actions = NULL, *record = NULL, *fixture = NULL,
-               *route = "home", *input = NULL;
+               *taps = NULL, *route = "home", *input = NULL;
     bool fb = false, window = true, boot_splash = false;
     int rotate = 90, mx = 480, my = 800;
     bool swap = false, invert_x = false, invert_y = false;
@@ -46,6 +46,8 @@ int main(int argc, char **argv) {
             geometry = argv[++i];
         else if (!strcmp(argv[i], "--record-commands") && i + 1 < argc)
             record = argv[++i];
+        else if (!strcmp(argv[i], "--record-taps") && i + 1 < argc)
+            taps = argv[++i];
         else if (!strcmp(argv[i], "--actions") && i + 1 < argc)
             actions = argv[++i];
         else if (!strcmp(argv[i], "--page") && i + 1 < argc)
@@ -94,6 +96,8 @@ int main(int argc, char **argv) {
     app.initial_screen_pending = !app.fixture || boot_splash;
     if (record)
         snprintf(app.command_record, sizeof(app.command_record), "%s", record);
+    if (taps)
+        snprintf(app.tap_record, sizeof(app.tap_record), "%s", taps);
     if (fixture) {
         char *raw = read_file(fixture);
         cJSON *data = cJSON_Parse(raw);

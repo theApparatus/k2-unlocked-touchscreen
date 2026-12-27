@@ -4,6 +4,7 @@
  * This is an independent LVGL 8 implementation, not copied HelixScreen code. */
 #include "location.h"
 #include "screen.h"
+#include "tap.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +33,7 @@ static void name_event(lv_event_t *event) {
         if (!ui_control_current(target))
             return;
         const char *action = lv_obj_get_user_data(target);
-        if (action)
+        if (action && tap_accepted(action))
             ui_action(action);
     } else if (code == LV_EVENT_DELETE)
         free(lv_obj_get_user_data(target));
