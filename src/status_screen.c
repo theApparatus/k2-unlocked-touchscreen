@@ -18,6 +18,8 @@ static void package_artwork(void) {
 }
 
 void status_screen_progress(const char *title, const PresentationPolicy *policy) {
+    if (look_progress_screen(title, policy))
+        return;
     bool reboot = policy->stage == PRESENTATION_SYSTEM_REBOOT;
     bool logs = policy->stage == PRESENTATION_LOG_EXPORT;
     const int center_x = reboot || logs ? WIDTH / 2 : 564, center_y = HEIGHT / 2;

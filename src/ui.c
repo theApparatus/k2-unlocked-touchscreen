@@ -338,6 +338,9 @@ static void sync_availability(lv_obj_t *object) {
 }
 static lv_obj_t *make_button(lv_obj_t *parent, const char *label, int x, int y, int width,
                              int height, const char *action, bool selected, bool large_caption) {
+    lv_obj_t *placed = look_bottom_button(parent, label, y, height, action, selected);
+    if (placed)
+        return placed;
     /* Compact controls grow around their centres. Keep the on-screen keyboard
      * touch targets within its own row pitch; Home retains its reviewed control dimensions. */
     if ((strcmp(app.route, "home") || (app.overlay && parent == app.body)) && height >= 40 &&
@@ -421,6 +424,9 @@ void ui_hold_label_scroll(lv_obj_t *target, lv_obj_t *label) {
 
 lv_obj_t *row(lv_obj_t *parent, int y, const char *label, const char *value, const char *detail,
               const char *action) {
+    lv_obj_t *second_line = NULL;
+    if (look_list_row(parent, y, label, value, detail, action, &second_line))
+        return second_line;
     /* List rows use a consistent touch-sized pitch, including scrolled lists.
      * Their callers own the spacing so adjacent rows cannot overlap. */
     int x = 0, w = 673, h = ui_section_root() && parent == app.content ? 96 : SETTINGS_ROW_HEIGHT;
@@ -619,11 +625,14 @@ static lv_obj_t *settings_item_at(lv_obj_t *parent, int x, int y, int width,
 }
 
 lv_obj_t *settings_item(lv_obj_t *parent, int y, const SettingsItem *item) {
-    return settings_item_at(parent, 0, y, SETTINGS_ROW_WIDTH, item);
+    lv_obj_t *placed = look_setting(parent, y, item);
+    return placed ? placed : settings_item_at(parent, 0, y, SETTINGS_ROW_WIDTH, item);
 }
 
 void settings_submenu_pair(lv_obj_t *parent, int y, const SettingsItem *left,
                            const SettingsItem *right) {
+    if (look_setting_pair(parent, y, left, right))
+        return;
     int width = (SETTINGS_ROW_WIDTH - SETTINGS_CARD_GAP) / 2;
     settings_item_at(parent, 0, y, width, left);
     settings_item_at(parent, width + SETTINGS_CARD_GAP, y, width, right);
@@ -642,7 +651,7 @@ void wifi_network_row(lv_obj_t *parent, int y, const char *ssid, const char *act
 
 void settings_choices(lv_obj_t *parent, int y, const char *title, const SettingsChoice *options,
                       int count) {
-    if (count <= 0)
+    if (count <= 0 || look_choices(parent, y, title, options, count))
         return;
     text(parent, title, 2, y, SETTINGS_ROW_WIDTH - 1, &font_ui_20, false);
     bool colors = options[0].label == NULL;
@@ -715,6 +724,8 @@ lv_obj_t *scroll_area(int top, int bottom) {
     return o;
 }
 void center_message(const char *title, const char *detail, const char *label, const char *action) {
+    if (look_message(title, detail, label, action))
+        return;
     lv_obj_t *t = text(app.content, title, 35, 205, 604, &font_ui_24, false);
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     t = text(app.content, detail, 35, 252, 604, &font_ui_18, true);
@@ -725,6 +736,8 @@ void center_message(const char *title, const char *detail, const char *label, co
 static void presentation_dialog(const char *title, const char *detail, const char *left,
                                 const char *left_action, const char *right,
                                 const char *right_action) {
+    if (look_question(title, detail, left, left_action, right, right_action))
+        return;
     lv_point_t size;
     lv_txt_get_size(&size, detail, &font_ui_18, 0, 0, 604, LV_TEXT_FLAG_NONE);
     if (size.y > 129) {
@@ -861,10 +874,12 @@ void modal_frame(const char *title, int x, int y, int w, int h, bool critical) {
     lv_obj_set_height(t, 42);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-    look_modal(frame, t);
+    look_modal(frame, t, title, critical);
     snprintf(modal_kind, sizeof(modal_kind), "%s", critical ? "fault" : "dialog");
 }
 void modal_message(const char *message) {
+    if (look_modal_message(message))
+        return;
     lv_obj_t *area = lv_obj_create(app.body);
     lv_obj_remove_style_all(area);
     lv_obj_set_pos(area, 24, 72);
@@ -1037,6 +1052,8 @@ void ui_command(const char *command) {
         command_sent(command);
 }
 static void number_draw(void) {
+    if (look_number_pad(&number_label, &number_set))
+        return;
     modal_frame(app.number_title, 150, 22, 500, 436, false);
     app.number_open = true;
     lv_obj_t *window = box(app.body, 14, 56, 470, 73, false);
@@ -2123,6 +2140,12 @@ static void printer_status_view(const PresentationPolicy *policy) {
             source = "RESTART FAILED";
         }
     } else if (policy->surface == NORMAL) {
+        if (look_header("Printer status"))
+            return (void)(policy->stage == PRESENTATION_EXPECTED_RESTART
+                              ? look_message("Printer controls unavailable",
+                                             "Controls will become available shortly.", NULL, NULL)
+                              : look_message("Printer ready", "Printer control is connected.", NULL,
+                                             NULL));
         text(app.content, "Printer status", 0, 23, 674, &font_heading_28, false);
         if (policy->stage == PRESENTATION_EXPECTED_RESTART)
             status_message_panel("Printer controls unavailable",
@@ -2150,6 +2173,8 @@ static void printer_status_view(const PresentationPolicy *policy) {
             .primary_action = "restart:firmware",
         };
         status_screen_render(&screen);
+    } else if (look_header("Printer status")) {
+        look_waiting(policy->title, detail);
     } else {
         text(app.content, "Printer status", 0, 23, 674, &font_heading_28, false);
         status_message_panel(policy->title, detail, source);

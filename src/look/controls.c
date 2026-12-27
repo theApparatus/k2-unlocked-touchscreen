@@ -1,0 +1,702 @@
+/* Shared parts of plain pages: setting rows, choices, the tiles at the bottom,
+ * messages and dialogs. The original functions in ui.c hand over to these, so a
+ * page that only uses them gets the new layout without a page of its own. */
+#define _DEFAULT_SOURCE
+#define LOOK_OWN_PALETTE
+#include "../screen.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* A tile or dialog button that shares its row with the others. */
+#define IN_ROW LV_OBJ_FLAG_USER_4
+#define MAIN_TILE LV_OBJ_FLAG_USER_2
+enum { MARGIN = 12, DIALOG_BUTTON = 68, RIGHT_EDGE = GRID_LEFT + GRID_WIDTH };
+
+static bool same(const char *a, const char *b) {
+    return a && b && !strcmp(a, b);
+}
+
+static bool starts(const char *value, const char *start) {
+    return value && !strncmp(value, start, strlen(start));
+}
+
+static int width_of(const char *words, const lv_font_t *font) {
+    words = look_words(words);
+    return lv_txt_get_width(words, strlen(words), font, 0, LV_TEXT_FLAG_NONE);
+}
+
+/* The largest of these sizes in which the words fit on one line. */
+const lv_font_t *look_fitting(const char *words, int width, int largest) {
+    static const lv_font_t *const fonts[] = {&font_ui_24, &font_ui_22, &font_ui_20, &font_ui_18};
+    int i = largest >= 24 ? 0 : largest >= 22 ? 1 : largest >= 20 ? 2 : 3;
+    while (i < 3 && width_of(words, fonts[i]) > width)
+        i++;
+    return fonts[i];
+}
+
+static int height_of(const char *words, const lv_font_t *font, int width) {
+    lv_point_t size;
+    lv_txt_get_size(&size, look_words(words), font, 0, 0, width, LV_TEXT_FLAG_NONE);
+    return size.y;
+}
+
+static void still(lv_obj_t *object) {
+    lv_obj_clear_flag(object, LV_OBJ_FLAG_CLICKABLE);
+}
+
+/* Where the content area starts on the screen. */
+static int origin(void) {
+    return lv_obj_get_style_x(app.content, 0);
+}
+
+/* Guided steps use the whole width, because the navigation is hidden. */
+static bool guided(void) {
+    return !strcmp(app.route, "first_run") || !strcmp(app.route, "bed_screw");
+}
+
+/* ---- Icons for what a row, tile or message is about ---- */
+
+static const char *row_icon(const char *label) {
+    static const char *const icons[][2] = {
+#define ROW_ICON(label, name) {label, name},
+#include "icons.def"
+#undef ROW_ICON
+    };
+    for (unsigned i = 0; label && i < sizeof(icons) / sizeof(icons[0]); i++)
+        if (!strcmp(icons[i][0], label))
+            return icons[i][1];
+    return NULL;
+}
+
+static const char *tile_icon(const char *label, const char *action) {
+    static const char *const icons[][2] = {
+#define TILE_ICON(start, name) {start, name},
+#include "icons.def"
+#undef TILE_ICON
+    };
+    if (same(label, "Back"))
+        return "back";
+    if (same(label, "Cancel") || same(label, "Close"))
+        return "close";
+    for (unsigned i = 0; action && i < sizeof(icons) / sizeof(icons[0]); i++)
+        if (starts(action, icons[i][0]))
+            return icons[i][1];
+    return "check";
+}
+
+static const char *page_icon(void) {
+    static const char *const icons[][2] = {
+#define PAGE_ICON(route, name) {route, name},
+#include "icons.def"
+#undef PAGE_ICON
+    };
+    for (unsigned i = 0; i < sizeof(icons) / sizeof(icons[0]); i++)
+        if (!strcmp(icons[i][0], app.route))
+            return icons[i][1];
+    return "information";
+}
+
+/* ---- Setting rows ---- */
+
+/* The original pages start their rows a little higher or lower each time. */
+static int settled(lv_obj_t *parent, int y) {
+    const int pitch = LOOK_ROW + GRID_GAP;
+    return parent == app.content && y >= 78 ? GRID_BODY + (y - 78) / pitch * pitch : y;
+}
+
+lv_obj_t *look_row(lv_obj_t *parent, int x, int y, int width, const char *action) {
+    lv_obj_t *row = action ? button(parent, "", x, y, width, LOOK_ROW, action, false)
+                           : box(parent, x, y, width, LOOK_ROW, false);
+    lv_obj_set_style_border_width(row, 0, 0);
+    if (!action)
+        still(row);
+    look_placed(row);
+    return row;
+}
+
+/* Icon and name of a row; returns where the name ends. */
+int look_row_name(lv_obj_t *row, const char *icon_name, const char *name, const char *note,
+                  int width) {
+    int left = 20;
+    if (icon_name) {
+        look_symbol(row, icon_name, 42, LOOK_ROW / 2, 34, LOOK_GRAY);
+        left = 78;
+    }
+    bool two = note && *note;
+    const lv_font_t *font = look_fitting(name, width - left, 22);
+    int top = (LOOK_ROW - font->line_height - (two ? font_ui_18.line_height + 2 : 0)) / 2;
+    look_text(row, name, left, top, width - left, font, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    if (two)
+        look_text(row, note, left, top + font->line_height + 2, width - left, &font_ui_18,
+                  LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+    return left + LV_MIN(width - left, width_of(name, font));
+}
+
+void look_switch(lv_obj_t *row, int center_x, bool on, bool available) {
+    lv_obj_t *track = box(row, center_x - 40, (lv_obj_get_style_height(row, 0) - 44) / 2, 80, 44,
+                          false);
+    still(track);
+    lv_obj_set_style_radius(track, 22, 0);
+    /* On is a full bar with its handle at the right, off a hollow one. */
+    lv_obj_set_style_bg_color(track, on ? app.accent : lv_color_hex(LOOK_PANEL), 0);
+    lv_obj_set_style_border_width(track, on ? 0 : 3, 0);
+    lv_obj_set_style_border_color(track, lv_color_hex(LOOK_OFF), 0);
+    const int size = on ? 34 : 24;
+    lv_obj_t *handle = box(track, 0, 0, size, size, false);
+    still(handle);
+    lv_obj_align(handle, on ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, on ? -5 : 7, 0);
+    lv_obj_set_style_radius(handle, size / 2, 0);
+    lv_obj_set_style_border_width(handle, 0, 0);
+    bool dark = on && lv_color_brightness(app.accent) > 120;
+    lv_obj_set_style_bg_color(handle, lv_color_hex(dark ? LOOK_BACK : on ? LOOK_LIGHT : LOOK_OFF),
+                              0);
+    if (!available)
+        lv_obj_set_style_opa(track, 110, 0);
+}
+
+static void two_choices(lv_obj_t *row, int right, const SettingsItem *item) {
+    const int width = 304, height = 60, half = width / 2;
+    bool available = item->choice_actions[0] || item->choice_actions[1];
+    lv_obj_t *track = box(row, right - width, (LOOK_ROW - height) / 2, width, height, false);
+    still(track);
+    lv_obj_set_style_radius(track, 13, 0);
+    lv_obj_set_style_border_width(track, 0, 0);
+    lv_obj_set_style_bg_color(track, lv_color_hex(LOOK_BACK), 0);
+    for (int i = 0; i < 2; i++) {
+        bool chosen = same(item->value, item->choices[i]);
+        if (chosen) {
+            lv_obj_t *mark = box(track, i * half + 4, 4, half - 8, height - 8, false);
+            still(mark);
+            lv_obj_set_style_radius(mark, 10, 0);
+            lv_obj_set_style_border_width(mark, 0, 0);
+            lv_obj_set_style_bg_color(mark, lv_color_hex(available ? LOOK_LIGHT : LOOK_OFF), 0);
+        }
+        const lv_font_t *font = look_fitting(item->choices[i], half - 14, 20);
+        look_text(track, item->choices[i], i * half, (height - font->line_height) / 2, half, font,
+                  chosen      ? LOOK_BACK
+                  : available ? LOOK_LIGHT
+                              : LOOK_GRAY,
+                  LV_TEXT_ALIGN_CENTER);
+        if (!item->choice_actions[i])
+            continue;
+        /* Each half can be tapped over the full height of the row. */
+        lv_obj_t *target =
+            button(row, "", right - width + i * half, 0, half, LOOK_ROW, item->choice_actions[i],
+                   false);
+        lv_obj_set_style_border_width(target, 0, 0);
+        lv_obj_set_style_bg_opa(target, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(target, 50, LV_STATE_PRESSED);
+    }
+}
+
+static lv_obj_t *setting(lv_obj_t *parent, int x, int y, int width, const SettingsItem *item) {
+    lv_obj_t *row = look_row(parent, x, settled(parent, y), width, item->action);
+    int right = width - 20;
+    const char *value = item->value;
+    bool leads = item->kind == SETTINGS_ITEM_SUBMENU || item->kind == SETTINGS_ITEM_ACTION;
+    if (leads) {
+        const char *trailing = item->trailing_icon ? item->trailing_icon : "chevron-right";
+        look_symbol(row, trailing, right - 12, LOOK_ROW / 2, item->trailing_icon ? 24 : 28,
+                    LOOK_GRAY);
+        right -= 40;
+        if (item->accent_icon) {
+            icon(row, item->accent_icon, right - 28, (LOOK_ROW - 28) / 2, 28, app.accent);
+            right -= 40;
+        }
+        if (item->status_icon)
+            value = "Connected";
+    }
+    int room = right;
+    if (item->kind == SETTINGS_ITEM_TOGGLE) {
+        look_switch(row, right - 40, item->enabled, item->action != NULL);
+        room -= 96;
+    } else if (item->kind == SETTINGS_ITEM_SELECTOR) {
+        two_choices(row, right, item);
+        room -= 320;
+    }
+    if (item->help_action)
+        room -= 56;
+    int end = look_row_name(row, item->leading_icon ? item->leading_icon : row_icon(item->label),
+                            item->label, item->subtitle, room);
+    if (item->help_action) {
+        lv_obj_t *help = button(row, "", end + 2, 0, 60, LOOK_ROW, item->help_action, false);
+        lv_obj_set_style_border_width(help, 0, 0);
+        lv_obj_set_style_bg_opa(help, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(help, 50, LV_STATE_PRESSED);
+        look_symbol(help, "question", 30, LOOK_ROW / 2, 28, LOOK_DIM);
+        end += 60;
+    }
+    if (item->pending) {
+        look_symbol(row, "pending", end + 24, LOOK_ROW / 2, 24, LOOK_GRAY);
+        end += 40;
+    }
+    if (value && (leads || item->kind == SETTINGS_ITEM_VALUE)) {
+        const lv_font_t *font = look_fitting(value, right - end - 16, leads ? 20 : 22);
+        look_text(row, value, end + 16, (LOOK_ROW - font->line_height) / 2, right - end - 16, font,
+                  LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
+    }
+    return row;
+}
+
+lv_obj_t *look_setting(lv_obj_t *parent, int y, const SettingsItem *item) {
+    return setting(parent, 0, y, GRID_WIDTH, item);
+}
+
+bool look_setting_pair(lv_obj_t *parent, int y, const SettingsItem *left,
+                       const SettingsItem *right) {
+    setting(parent, 0, y, GRID_HALF, left);
+    setting(parent, GRID_HALF + GRID_GAP, y, GRID_HALF, right);
+    return true;
+}
+
+/* A row of a list: "›" as its value means that it opens something. */
+bool look_list_row(lv_obj_t *parent, int y, const char *label, const char *value,
+                   const char *detail, const char *action, lv_obj_t **subtitle) {
+    int width = lv_obj_get_style_width(parent, 0);
+    width = parent == app.content || width > GRID_WIDTH - 40 ? GRID_WIDTH : width;
+    if (app.overlay && parent != app.content)
+        width = lv_obj_get_style_width(parent, 0) - 12;
+    lv_obj_t *row = look_row(parent, 0, settled(parent, y), width, action);
+    bool opens = same(value, "›");
+    int right = width - 20;
+    if (opens) {
+        look_symbol(row, "chevron-right", right - 12, LOOK_ROW / 2, 28, LOOK_GRAY);
+        right -= 40;
+    } else if (value && *value) {
+        int size = LV_MIN(right / 2, width_of(value, &font_ui_22) + 2);
+        look_text(row, value, right - size, (LOOK_ROW - font_ui_22.line_height) / 2, size,
+                  &font_ui_22, LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
+        right -= size + 16;
+    }
+    bool two = detail && *detail;
+    look_row_name(row, row_icon(label), label, detail, right);
+    if (subtitle)
+        *subtitle = two ? lv_obj_get_child(row, -1) : NULL;
+    return true;
+}
+
+/* ---- A setting with several values ---- */
+
+bool look_choices(lv_obj_t *parent, int y, const char *title, const SettingsChoice *options,
+                  int count) {
+    if (count <= 0)
+        return true;
+    /* Two of these fill a page. */
+    const int height = 180, top = parent == app.content && y >= 150 ? GRID_BODY + 192 : GRID_BODY;
+    lv_obj_t *card = box(parent, 0, top, GRID_WIDTH, height, false);
+    still(card);
+    lv_obj_set_style_border_width(card, 0, 0);
+    look_placed(card);
+    look_symbol(card, row_icon(title) ? row_icon(title) : "settings", 42, 36, 34, LOOK_GRAY);
+    look_text(card, title, 78, 36 - font_ui_22.line_height / 2, 560, &font_ui_22, LOOK_LIGHT,
+              LV_TEXT_ALIGN_LEFT);
+    bool colors = !options[0].label;
+    const int width = (GRID_WIDTH - 32 - GRID_GAP * (count - 1)) / count;
+    for (int i = 0; i < count; i++) {
+        const SettingsChoice *choice = &options[i];
+        int x = 16 + i * (width + GRID_GAP);
+        lv_obj_t *key =
+            button(card, "", x, 68, width, colors ? 64 : 96, choice->action, choice->selected);
+        lv_obj_set_style_border_width(key, 0, 0);
+        if (!colors) {
+            const lv_font_t *font = look_fitting(choice->label, width - 12, 24);
+            look_text(key, choice->label, 0, (96 - font->line_height) / 2, width, font, LOOK_LIGHT,
+                      LV_TEXT_ALIGN_CENTER);
+            continue;
+        }
+        lv_obj_set_style_bg_color(key, choice->color, 0);
+        lv_obj_set_ext_click_area(key, 6);
+        if (choice->selected) {
+            lv_obj_set_style_outline_color(key, lv_color_hex(LOOK_LIGHT), 0);
+            lv_obj_set_style_outline_width(key, 3, 0);
+            lv_obj_set_style_outline_pad(key, 3, 0);
+            color_check(key, width / 2 - 13, 19);
+        }
+        if (choice->name)
+            look_text(card, choice->name, x - 5, 141, width + 10, &font_ui_18,
+                      choice->selected ? LOOK_LIGHT : LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
+    }
+    return true;
+}
+
+/* ---- Tiles at the bottom and buttons of a dialog ---- */
+
+static void place_row(lv_obj_t *parent) {
+    lv_obj_t *shown[8];
+    int count = 0;
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(parent) && count < 8; i++)
+        if (lv_obj_has_flag(lv_obj_get_child(parent, i), IN_ROW))
+            shown[count++] = lv_obj_get_child(parent, i);
+    if (parent == app.content) {
+        int right = RIGHT_EDGE - origin();
+        if (guided() && count > 1) /* Back or Cancel stands apart, at the left. */
+            lv_obj_set_x(shown[0], WIZARD_LEFT - origin());
+        else if (guided() && !lv_obj_has_flag(shown[0], MAIN_TILE))
+            right = WIZARD_LEFT - origin() + lv_obj_get_style_width(shown[0], 0);
+        for (int i = count - 1; i >= (guided() && count > 1); i--) {
+            right -= lv_obj_get_style_width(shown[i], 0);
+            lv_obj_set_x(shown[i], right);
+            right -= GRID_GAP;
+        }
+        return;
+    }
+    int total = lv_obj_get_style_width(parent, 0) - 2 * MARGIN - (count - 1) * GRID_GAP;
+    int wanted[8], sum = 0;
+    for (int i = 0; i < count; i++) {
+        const char *words = lv_label_get_text(lv_obj_get_child(shown[i], 0));
+        /* One button does not have to fill the dialog. */
+        wanted[i] = LV_MAX(width_of(words, &font_ui_22) + 40, total / LV_MAX(count, 2) * 7 / 10);
+        sum += wanted[i];
+    }
+    int spare = count == 1 ? 0 : (total - sum) / LV_MAX(count, 1);
+    int x = count == 1 ? lv_obj_get_style_width(parent, 0) - MARGIN - LV_MAX(wanted[0], 240)
+                       : MARGIN;
+    for (int i = 0; i < count; i++) {
+        int width = count == 1 ? LV_MAX(wanted[0], 240) : wanted[i] + spare;
+        if (count > 1 && i == count - 1)
+            width = lv_obj_get_style_width(parent, 0) - MARGIN - x;
+        lv_obj_t *label = lv_obj_get_child(shown[i], 0);
+        const char *words = lv_label_get_text(label);
+        lv_obj_set_x(shown[i], x);
+        lv_obj_set_width(shown[i], width);
+        lv_obj_set_width(label, width - 12);
+        lv_obj_set_style_text_font(label, look_fitting(words, width - 16, 22), 0);
+        x += width + GRID_GAP;
+    }
+}
+
+/* Buttons that pages put along the bottom edge become tiles there. Null for any
+ * other button. */
+lv_obj_t *look_bottom_button(lv_obj_t *parent, const char *label, int y, int height,
+                             const char *action, bool selected) {
+    if (!label || !*label || starts(label, "icon:") || app.keyboard_visible || app.number_open)
+        return NULL;
+    bool page = parent == app.content && y >= 340 && height >= 56;
+    bool dialog = app.overlay && parent == app.body && y >= 270;
+    if (!page && !dialog)
+        return NULL;
+    lv_obj_t *key;
+    if (page) {
+        int columns = 2;
+        while (columns < 8 && width_of(label, &font_ui_18) > columns * 88 - 24)
+            columns++;
+        key = look_tile(tile_icon(label, action), label, 0, GRID_ROW, columns * 88 - GRID_GAP,
+                        GRID_ROW_HEIGHT, action, selected ? TILE_MAIN : TILE_PLAIN);
+    } else {
+        int bottom = lv_obj_get_style_height(parent, 0) - MARGIN;
+        key = button(parent, "", 0, bottom - DIALOG_BUTTON, 100, DIALOG_BUTTON, action, selected);
+        lv_obj_set_style_border_width(key, 0, 0);
+        lv_label_set_text(lv_obj_get_child(key, 0), look_words(label));
+        lv_obj_align(lv_obj_get_child(key, 0), LV_ALIGN_CENTER, 0, 0);
+    }
+    lv_obj_add_flag(key, selected ? IN_ROW | MAIN_TILE : IN_ROW);
+    place_row(parent);
+    return key;
+}
+
+/* ---- Pages with only a message ---- */
+
+/* Everything centered on one panel. Without an icon it shows that it waits. */
+static void message_panel(const char *symbol, const char *title, const char *detail, bool tiles) {
+    const int height = tiles ? GRID_BODY_HEIGHT : GRID_FULL_HEIGHT;
+    const int full = guided() ? WIZARD_WIDTH : GRID_WIDTH, width = full - 80;
+    const int left = (guided() ? WIZARD_LEFT : GRID_LEFT) - origin();
+    lv_obj_t *card = look_card(left, GRID_BODY, full, height);
+    const lv_font_t *font = &font_ui_22;
+    int room = height - 72 - 18 - font_ui_28.line_height - 10 - 32;
+    if (height_of(detail, font, width) > room)
+        font = &font_ui_18;
+    int words = *detail ? LV_MIN(room, height_of(detail, font, width)) : 0;
+    int heading = height_of(title, &font_ui_28, width);
+    int y = (height - 72 - 18 - heading - (words ? words + 10 : 0)) / 2;
+    if (symbol)
+        look_symbol(card, symbol, full / 2, y + 36, 72, LOOK_GRAY);
+    else
+        look_spinner(card, full / 2, y + 36, 72);
+    y += 72 + 18;
+    lv_obj_t *label = look_text(card, title, 40, y, width, &font_ui_28, LOOK_LIGHT,
+                                LV_TEXT_ALIGN_CENTER);
+    lv_obj_set_height(label, heading);
+    if (!words)
+        return;
+    lv_obj_t *area = lv_obj_create(card);
+    lv_obj_remove_style_all(area);
+    lv_obj_set_pos(area, 40, y + heading + 10);
+    lv_obj_set_size(area, width + 12, words);
+    lv_obj_set_scroll_dir(area, LV_DIR_VER);
+    look_scroll(area);
+    label = text(area, detail, 0, 0, width, font, true);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+}
+
+void look_spinner(lv_obj_t *parent, int center_x, int center_y, int size) {
+    lv_obj_t *spinner = lv_spinner_create(parent, 1000, 60);
+    lv_obj_set_pos(spinner, center_x - size / 2, center_y - size / 2);
+    lv_obj_set_size(spinner, size, size);
+    lv_obj_set_style_arc_width(spinner, size / 11, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(spinner, size / 11, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(spinner, lv_color_hex(LOOK_TRACK), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(spinner, app.accent, LV_PART_INDICATOR);
+    still(spinner);
+}
+
+bool look_message(const char *title, const char *detail, const char *label, const char *action) {
+    message_panel(page_icon(), title, detail, label != NULL);
+    if (label)
+        look_bottom_button(app.content, label, GRID_ROW, 64, action, true);
+    return true;
+}
+
+bool look_question(const char *title, const char *detail, const char *left, const char *left_action,
+                   const char *right, const char *right_action) {
+    message_panel(page_icon(), title, detail, true);
+    look_bottom_button(app.content, left, GRID_ROW, 64, left_action, false);
+    look_bottom_button(app.content, right, GRID_ROW, 64, right_action, true);
+    return true;
+}
+
+bool look_waiting(const char *title, const char *detail) {
+    message_panel(NULL, title, detail ? detail : "", false);
+    return true;
+}
+
+/* The whole screen, without the navigation. With an icon everything is centered
+ * on one panel; otherwise the caller draws a picture on the left one. */
+void look_full_screen(const char *symbol, const char *title, const char *detail, bool waits,
+                      const char *label, const char *action) {
+    look_page();
+    const int left = symbol ? MARGIN : 364, width = WIDTH - left - MARGIN;
+    const int height = label ? 352 : HEIGHT - 2 * MARGIN, room = LV_MIN(width - 60, 560);
+    const lv_text_align_t align = symbol ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT;
+    if (!symbol)
+        look_card(MARGIN, MARGIN, 340, HEIGHT - 2 * MARGIN);
+    lv_obj_t *card = look_card(left, MARGIN, width, height);
+    int heading = height_of(title, &font_ui_30, room), words = height_of(detail, &font_ui_22, room);
+    int x = symbol ? (width - room) / 2 : 30, center = symbol ? width / 2 : 60;
+    int y = (height - (symbol ? 92 : 0) - (waits ? 84 : 0) - heading - 12 - words) / 2;
+    if (symbol) {
+        look_symbol(card, symbol, center, y + 36, 72, LOOK_GRAY);
+        y += 92;
+    } else if (waits) {
+        look_spinner(card, center, y + 30, 60);
+        y += 84;
+    }
+    lv_obj_t *line = look_text(card, title, x, y, room, &font_ui_30, LOOK_LIGHT, align);
+    lv_label_set_long_mode(line, LV_LABEL_LONG_WRAP);
+    lv_obj_set_height(line, heading);
+    lv_obj_set_style_text_align(text(card, detail, x, y + heading + 12, room, &font_ui_22, true),
+                                align, 0);
+    if (symbol && waits)
+        look_spinner(card, center, y + heading + words + 60, 48);
+    if (label)
+        look_bottom_button(app.content, label, GRID_ROW, 64, action, true);
+}
+
+/* ---- Dialogs ---- */
+
+static const char *dialog_icon(const char *title, bool critical) {
+    if (strstr(title, "temperature") || strstr(title, "Temperature"))
+        return "thermometer";
+    static const char *const problems[] = {"fail", "stopped", "rror",       "navailable",
+                                           "not ",  "nvalid",  "ut of range", "attention"};
+    for (unsigned i = 0; i < sizeof(problems) / sizeof(problems[0]); i++)
+        if (strstr(title, problems[i]))
+            return "warning";
+    size_t length = strlen(title);
+    if (!critical && ((length && title[length - 1] == '?') || same(title, "Confirm")))
+        return "question";
+    return "information";
+}
+
+static bool spare_line; /* The firmware dialog writes one below its message. */
+
+void look_modal(lv_obj_t *frame, lv_obj_t *label, const char *title, bool critical) {
+    lv_obj_set_style_radius(frame, 18, 0);
+    lv_obj_set_style_border_width(frame, 0, 0);
+    lv_obj_set_style_bg_opa(app.overlay, 205, 0);
+    int width = lv_obj_get_style_width(frame, 0);
+    if (width == WIDTH) /* A keyboard, which places everything itself. */
+        return;
+    spare_line = same(title, "Update firmware?");
+    look_symbol(frame, dialog_icon(title, critical), 40, 40, 34, LOOK_GRAY);
+    lv_obj_set_pos(label, 70, 40 - font_ui_25.line_height / 2);
+    lv_obj_set_size(label, (app.number_open ? 312 : width) - 90, font_ui_25.line_height);
+    lv_obj_set_style_text_font(label, &font_ui_25, 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
+}
+
+/* The words of a dialog decide its height. */
+bool look_modal_message(const char *message) {
+    lv_obj_t *frame = app.body;
+    const int width = lv_obj_get_style_width(frame, 0) - 48, top = 76;
+    const int below = 20 + DIALOG_BUTTON + MARGIN;
+    static const lv_font_t *const fonts[] = {&font_ui_22, &font_ui_20, &font_ui_18};
+    int size = 0, room = HEIGHT - 2 * MARGIN - top - below;
+    while (size < 2 && height_of(message, fonts[size], width) > room)
+        size++;
+    int words = LV_MIN(room, height_of(message, fonts[size], width));
+    int height = LV_MAX(230, top + words + below + (spare_line ? 26 : 0));
+    lv_obj_set_height(frame, height);
+    lv_obj_set_y(frame, (HEIGHT - height) / 2);
+    lv_obj_t *area = lv_obj_create(frame);
+    lv_obj_remove_style_all(area);
+    lv_obj_set_pos(area, 24, top);
+    lv_obj_set_size(area, width + 12, words);
+    lv_obj_set_scroll_dir(area, LV_DIR_VER);
+    look_scroll(area);
+    text(area, message, 0, 0, width, fonts[size], false);
+    return true;
+}
+
+/* ---- Number pad ---- */
+
+/* The value and its limits on the left, the keys on the right. */
+bool look_number_pad(lv_obj_t **value, lv_obj_t **set) {
+    const char *kind = app.number_kind;
+    bool offset = same(kind, "hardware_offset"), position = same(kind, "position");
+    bool heat = same(kind, "temperature") || same(kind, "draft") || same(kind, "screw_temperature");
+    modal_frame(app.number_title, 48, 12, 704, 456, false);
+    app.number_open = true;
+    lv_obj_t *window = box(app.body, 24, 84, 288, 148, false);
+    still(window);
+    lv_obj_set_style_border_width(window, 0, 0);
+    lv_obj_set_style_bg_color(window, lv_color_hex(LOOK_BACK), 0);
+    look_text(window, offset ? "Coil offset" : position ? "Position" : "Target", 0, 14, 288,
+              &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
+    char words[60];
+    snprintf(words, sizeof(words), "%s %s", app.number_text,
+             offset || position ? "mm"
+             : heat             ? "°C"
+                                : "%");
+    *value = look_text(window, words, 0, 48, 288, &font_ui_36, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+    if (!offset) {
+        snprintf(words, sizeof(words), "%g – %g", app.number_min, app.number_max);
+        look_text(window, words, 0, 106, 288, &font_ui_20, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
+    }
+    static const char *const keys[] = {"7", "8", "9", "4", "5",  "6", "1",
+                                       "2", "3", "±", "0", ".", "⌫"};
+    for (int i = 0; i < 13; i++) {
+        int row = LV_MIN(3, i / 3), column = i - row * 3;
+        int width = row < 3 ? 112 : 82, height = 96;
+        char action[20];
+        snprintf(action, sizeof(action), "number:%s", keys[i]);
+        lv_obj_t *key = button(app.body, "", 328 + column * (width + 8), 24 + row * 104, width,
+                               height, action, false);
+        lv_obj_set_style_border_width(key, 0, 0);
+        if (i == 12)
+            look_symbol(key, "delete", width / 2, height / 2, 34, LOOK_LIGHT);
+        else
+            look_text(key, keys[i], 0, (height - font_ui_30.line_height) / 2, width, &font_ui_30,
+                      LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+        if (i == 9 && app.number_min >= 0) {
+            lv_obj_add_state(key, LV_STATE_DISABLED);
+            lv_obj_set_style_opa(key, 100, 0);
+        }
+    }
+    static const char *const labels[] = {"Cancel", "Set"};
+    for (int i = 0; i < 2; i++) {
+        char action[20];
+        snprintf(action, sizeof(action), "number:%s", labels[i]);
+        lv_obj_t *key = button(app.body, "", 24 + i * 150, 344, 138, 88, action, i);
+        lv_obj_set_style_border_width(key, 0, 0);
+        look_text(key, i && position ? "Move" : labels[i], 0, 44 - font_ui_24.line_height / 2, 138,
+                  &font_ui_24, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+        *set = key;
+    }
+    return true;
+}
+
+/* One remark at the bottom left, beside the tiles. */
+bool look_remark(const char *words) {
+    if (!words || !*words)
+        return true;
+    lv_obj_t *card = look_card(GRID_LEFT - origin(), GRID_ROW, GRID_HALF, GRID_ROW_HEIGHT);
+    look_symbol(card, "information", 42, GRID_ROW_HEIGHT / 2, 34, LOOK_GRAY);
+    const int width = GRID_HALF - 92;
+    const lv_font_t *font = height_of(words, &font_ui_20, width) > GRID_ROW_HEIGHT - 12
+                                ? height_of(words, &font_ui_18, width) > GRID_ROW_HEIGHT - 8
+                                      ? &font_ui_16
+                                      : &font_ui_18
+                                : &font_ui_20;
+    lv_obj_align(text(card, words, 78, 0, width, font, false), LV_ALIGN_LEFT_MID, 78, 0);
+    return true;
+}
+
+/* Work on the hardware settings, and its failure. */
+bool look_wait_screen(const char *title, const char *detail, const char *label,
+                      const char *action) {
+    look_full_screen(label ? "warning" : "settings", title, detail, !label, label, action);
+    return true;
+}
+
+/* ---- Guided steps: first setup and bed screws ---- */
+
+/* Title, and how far along this step is. */
+void look_steps_header(const char *title, int step, int count) {
+    lv_obj_t *bar = look_card(WIZARD_LEFT, GRID_TOP, WIZARD_WIDTH, GRID_HEAD);
+    look_text(bar, title, 22, (GRID_HEAD - font_ui_25.line_height) / 2, 540, &font_ui_25,
+              LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    look_step_marks(bar, WIZARD_WIDTH - 22, GRID_HEAD / 2, step, count);
+}
+
+/* Done is white, this one wide and in the highlight color, the rest dark. */
+void look_step_marks(lv_obj_t *parent, int right, int center_y, int step, int count) {
+    int x = right;
+    for (int i = count - 1; i >= 0; i--) {
+        int width = i == step ? 44 : 18;
+        x -= width;
+        lv_obj_t *mark = box(parent, x, center_y - 5, width, 10, false);
+        still(mark);
+        lv_obj_set_style_border_width(mark, 0, 0);
+        lv_obj_set_style_radius(mark, 5, 0);
+        lv_obj_set_style_bg_color(mark,
+                                  i == step  ? app.accent
+                                  : i < step ? lv_color_hex(LOOK_LIGHT)
+                                             : lv_color_hex(LOOK_TILE),
+                                  0);
+        x -= 8;
+    }
+}
+
+lv_obj_t *look_wide_setting(lv_obj_t *parent, int x, int y, int width, const SettingsItem *item) {
+    return setting(parent, x, y, width, item);
+}
+
+/* Between "Back" at the left and the main tile at the right. */
+void look_steps_remark(const char *symbol, const char *words) {
+    const int width = 424;
+    lv_obj_t *card = look_card(WIZARD_LEFT + 176, GRID_ROW, width, GRID_ROW_HEIGHT);
+    int left = 18;
+    if (symbol) {
+        look_symbol(card, symbol, 40, GRID_ROW_HEIGHT / 2, 34, LOOK_GRAY);
+        left = 72;
+    }
+    static const lv_font_t *const fonts[] = {&font_ui_20, &font_ui_18, &font_ui_16};
+    int size = 0;
+    while (size < 2 && height_of(words, fonts[size], width - left - 14) > GRID_ROW_HEIGHT - 10)
+        size++;
+    lv_obj_align(text(card, words, left, 0, width - left - 14, fonts[size], false),
+                 LV_ALIGN_LEFT_MID, left, 0);
+}
+
+/* One of several steps that the printer takes by itself. */
+void look_step(lv_obj_t *parent, int y, int height, const char *label, const char *state) {
+    bool done = same(state, "done"), now = same(state, "current"), failed = same(state, "failed");
+    int middle = y + height / 2;
+    if (now)
+        look_spinner(parent, 40, middle, 26);
+    else if (done || failed)
+        look_symbol(parent, done ? "check" : "warning", 40, middle, 24, LOOK_LIGHT);
+    else {
+        lv_obj_t *dot = box(parent, 34, middle - 6, 12, 12, false);
+        still(dot);
+        lv_obj_set_style_radius(dot, 6, 0);
+        lv_obj_set_style_border_width(dot, 2, 0);
+        lv_obj_set_style_border_color(dot, lv_color_hex(LOOK_OFF), 0);
+    }
+    const lv_font_t *font = height >= 50 ? &font_ui_22 : &font_ui_20;
+    look_text(parent, label, 72, middle - font->line_height / 2,
+              lv_obj_get_style_width(parent, 0) - 92, font, now ? LOOK_LIGHT : LOOK_GRAY,
+              LV_TEXT_ALIGN_LEFT);
+}

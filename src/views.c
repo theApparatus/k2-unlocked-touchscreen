@@ -2489,6 +2489,8 @@ static cJSON *active_operation(const char *action) {
     return !strcmp(jstr(op, "action", ""), action) ? op : NULL;
 }
 static void page_progress(const char *title, const char *detail) {
+    if (look_waiting(title, detail))
+        return;
     lv_obj_t *group = box(app.content, 0, 0, 674, 1, false);
     lv_obj_clear_flag(group, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_bg_opa(group, 0, 0);
@@ -3716,7 +3718,11 @@ void views_render(void) {
 static double temp_value, temp_min, temp_max;
 static char temp_key[40], temp_title[100];
 static bool temp_draft_editor;
+static void keyboard_draw(void);
+#include "look/keyboard.h"
 static void temperature_sheet(void) {
+    if (look_temperature())
+        return;
     modal_frame(temp_title, 120, 61, 560, 358, false);
     char value[40];
     snprintf(value, sizeof(value), temp_value ? "%g°C" : "Off", temp_value);
@@ -3771,6 +3777,8 @@ static lv_obj_t *keyboard_key(const char *label, const char *action, int x, int 
     return key;
 }
 static void keyboard_draw(void) {
+    if (look_keyboard())
+        return;
     modal_frame(app.keyboard_title, 0, 0, WIDTH, HEIGHT, false);
     lv_obj_set_style_radius(app.body, 0, 0);
     lv_obj_set_style_border_width(app.body, 0, 0);
@@ -4068,7 +4076,7 @@ static void bridge_feature_toggle(bool cloud) {
 }
 
 void views_action(const char *a) {
-    if (look_command(a) || location_action(a) || parts_action(a) || nozzle_brush_action(a))
+    if (look_command(a) || look_key_action(a) || location_action(a) || parts_action(a) || nozzle_brush_action(a))
         return;
     if (!strcmp(a, "failed_print_continue") || !strcmp(a, "failed_print_cancel")) {
         cJSON *prompt = J("gcode_prompt");

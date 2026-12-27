@@ -500,8 +500,9 @@ static void bump_button(const cJSON *data) {
     cJSON_AddStringToObject(place, "where", words);
     cJSON_AddItemToObject(place, "position", cJSON_CreateDoubleArray((double[]){x, y}, 2));
     /* Beside Probe, so it cannot cover the mesh or its labels at any rotation. */
-    lv_obj_t *control = location_button(app.content, "Show bump", place, 304, 15, 154, 56);
-    if (control) { /* the same as Probe */
+    const int top = look_on() ? 376 : 15;
+    lv_obj_t *control = location_button(app.content, "Show bump", place, 304, top, 154, 56);
+    if (control && !look_on()) { /* the same as Probe */
         lv_obj_set_y(control, 15);
         lv_obj_set_height(control, 56);
     }
@@ -524,8 +525,11 @@ static void stat(lv_obj_t *parent, const char *name, const char *value, int y) {
     lv_obj_t *v = text(parent, value, 108, y, 134, &font_ui_17, false);
     lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
 }
+#include "look/mesh_page.h"
 void mesh_view(void) {
     if (measuring()) {
+        if (look_waiting("Meshing in progress…", ""))
+            return;
         lv_obj_t *spinner = lv_spinner_create(app.content, 1000, 60);
         lv_obj_set_size(spinner, 58, 58);
         lv_obj_set_pos(spinner, 308, 179);
@@ -560,6 +564,14 @@ void mesh_view(void) {
                      ? matrix_limits(jget(preview_mesh, "probed_matrix"), &low, &high, &rows, &cols)
                      : loaded_valid;
     if (!valid && !cJSON_GetArraySize(J("status.bed_mesh.profiles"))) {
+        if (look_on()) {
+            bool ready = !*ui_control_reason("calibrate:mesh");
+            center_message("No bed mesh available",
+                           ready ? "Probe the bed to create your first mesh."
+                                 : "Probe the bed when the printer is idle.",
+                           ready && J("settings.bed_mesh") ? "Probe" : NULL, "calibrate:mesh");
+            return;
+        }
         center(text(app.content, "No bed mesh available", 0, 162, 674, &font_ui_30, false));
         bool blocked = *ui_control_reason("calibrate:mesh");
         center(text(app.content,
@@ -570,6 +582,8 @@ void mesh_view(void) {
             button_fixed(app.content, "Probe", 212, 296, 250, 64, "calibrate:mesh", false);
         return;
     }
+    if (look_mesh(valid, low, high, rows, cols))
+        return;
     lv_obj_t *measure = button(app.content, "Probe", 480, 15, 194, 56,
                                J("settings.bed_mesh") ? "calibrate:mesh" : NULL, false);
     lv_obj_set_pos(measure, 480, 15);

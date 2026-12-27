@@ -563,6 +563,7 @@ static void mesh_review(bool final) {
         primary(w.outcome == CURVATURE ? "Verify surface" : "Adjust screws", "screw:next");
     }
 }
+#include "look/screws.h"
 /* One status layout for both fixtures and service-driven sessions. */
 static void status_view(void) {
     static const char *cancel[] = {"Waiting for the current printer command",
@@ -614,6 +615,10 @@ static void status_view(void) {
                             : row < current  ? "done"
                             : row == current ? "current"
                                              : "pending";
+        if (look_on()) {
+            screw_step(row, count, step ? jstr(step, "label", "") : labels[row], state);
+            continue;
+        }
         bool done = !strcmp(state, "done"), active = !strcmp(state, "current");
         if (done || active)
             icon(app.content, done ? "check" : "activity", 26, 108 + row * 26, 24,
@@ -622,6 +627,10 @@ static void status_view(void) {
             text(app.content, "·", 32, 108 + row * 26, 24, &font_ui_17, true);
         text(app.content, step ? jstr(step, "label", "") : labels[row], 64, 108 + row * 26, 580,
              &font_ui_18, !active);
+    }
+    if (look_on()) {
+        screw_steps_end(soak);
+        return;
     }
     if (soak)
         centered(text(app.content, soak, 24, 332, 626, &font_ui_18, false));
@@ -670,6 +679,12 @@ void bed_screw_wizard_view(void) {
                         : (w.stage == DONE || w.stage == LIMITED) ? "Adjustment results"
                         : w.stage == FAILURE                      ? "Adjustment stopped"
                                                                   : "Preview setup";
+    if (look_screws(title)) {
+        lv_obj_update_layout(app.content);
+        if (runtime() && !w.busy && w.stage != ADJUST)
+            lv_timer_pause(w.timer);
+        return;
+    }
     if (w.stage != BASELINE) {
         text(app.content, title, 0, 23, 674, &font_heading_28, false);
         rule(app.content, 0, 78, 674, 2);

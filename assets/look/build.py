@@ -21,9 +21,30 @@ EXTRA = {
     "play": (38,), "pause": (38,), "square": (38,), "skip-object": (38,), "lightbulb": (38,),
     "lightbulb-off": (38,), "load": (36, 38), "unload": (36, 38), "pencil": (38,), "sliders-horizontal": (38,),
     "trash-2": (38,), "back": (34, 38), "close": (30, 38), "restart": (38,), "flame": (30, 38), "cool": (36, 38),
-    "droplets": (32,), "bed-mesh": (36, 38), "motor-off": (38,), "motor-on": (38,), "arrow-right": (28, 30), "arrow-up": (30,),
+    "droplets": (32,), "bed-mesh": (36, 38), "motor-off": (38,), "motor-on": (38,), "arrow-right": (16, 28, 30), "arrow-up": (30,),
     "arrow-down": (30,), "arrow-left": (30,), "pending": (28, 40), "chevron-down": (28,), "information": (38,),
 }
+# In front of a setting, and large on a page that has only a message.
+ROW = """monitor pending video network wifi ip tune hard-drive usb space web eye console bridge cloud printer-3d
+bed-check print-check feed-check cfs radar nozzle nozzle-heat axis-x axis-y package chip information globe log restart
+warning history language serial power auto bed refresh-cw circle-arrow-up house tilt wave belt cut setup save brush
+screwdriver palette gauge droplets offset rfid order question close thermometer fan disc-3 brightness sleep
+mesh-center trash-2 pencil wifi-signal-0 wifi-signal-1 wifi-signal-2 wifi-signal-3 wifi-signal-4 bed-mesh lock
+unlink settings lightbulb puzzle check activity model move""".split()
+MESSAGE = """gauge move cfs activity hard-drive usb information warning history order bed-mesh wifi network model video
+globe power unlink thermometer package settings brush disc-3 fan check""".split()
+TILE = """bed-mesh wifi refresh-cw close check palette eject usb save delete back package restart history lock fan
+order warning information activity eye mesh-center zoom-in setup folder-open chevron-right screwdriver""".split()
+for names, size in ((ROW, 34), (MESSAGE, 72), (TILE, 38)):
+    for name in names:
+        EXTRA[name] = (*EXTRA.get(name, ()), size)
+EXTRA["eject"], EXTRA["question"] = (38,), (28, 34)
+EXTRA["shift-next"] = EXTRA["caps-lock"] = EXTRA["arrow-big-up"] = (34,)
+EXTRA["book-open"], EXTRA["arrow-left-right"] = (24,), (28,)
+EXTRA["pencil"] = (*EXTRA["pencil"], 28)
+EXTRA["mesh-center"] = (*EXTRA["mesh-center"], 28)
+for name in ("eye", "eye-off", "delete", "zoom-in", "chevron-right"):
+    EXTRA[name] = (*EXTRA.get(name, ()), 30, 34)
 NAV = {"house": "house", "printer-3d": "printer-3d", "folder-open": "folder-open", "settings": "settings"}
 SIZES = (12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 25, 28, 30, 36)
 TEXT = "0x20-0x17F,0x400-0x4FF"
@@ -50,7 +71,7 @@ def gray_pictures(out):
     becomes white, so that it still stands out."""
     from PIL import Image
 
-    for source in sorted(out.glob("status-*.png")):
+    for source in sorted([*out.glob("status-*.png"), *out.glob("package-delivery-*.png")]):
         image = Image.open(source).convert("RGBA")
         pixels = []
         for red, green, blue, alpha in image.getdata():

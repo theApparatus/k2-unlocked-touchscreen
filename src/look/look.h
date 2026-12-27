@@ -7,6 +7,7 @@
 #define LOOK_H
 
 #ifdef SCREEN_LOOK
+#include "../presentation_policy.h"
 struct StatusScreen;
 
 enum {
@@ -16,6 +17,7 @@ enum {
     LOOK_TRACK = 0x32383f,
     LOOK_OFF = 0x6b737b,
     LOOK_GRAY = 0xb6bdc4, /* Second lines of text */
+    LOOK_DIM = 0x98a0a8,  /* Small marks that explain something */
     LOOK_ICON = 0xe4e8ec,
     LOOK_LIGHT = 0xffffff,
     LOOK_ACCENT = 0x63bcff
@@ -32,9 +34,14 @@ enum {
     GRID_HEAD = 64,
     GRID_BODY = 88,
     GRID_BODY_HEIGHT = 276,
+    GRID_FULL_HEIGHT = 380, /* Without a row of tiles below */
     GRID_ROW = 376,
     GRID_ROW_HEIGHT = 92,
-    GRID_GAP = 12
+    GRID_GAP = 12,
+    GRID_HALF = 340,
+    WIZARD_LEFT = 12, /* Without the navigation */
+    WIZARD_WIDTH = 776,
+    LOOK_ROW = 84
 };
 #ifndef LOOK_OWN_PALETTE
 /* Fixed colors in the original code. Colors that arrive as data, such as
@@ -65,6 +72,7 @@ const char *look_words(const char *original);
 const lv_font_t *look_font(const lv_font_t *font, const char *value, int width);
 const char *look_image(const char *path);
 #define look_keeps_objects() true
+#define look_on() true
 void look_init(void);
 lv_color_t look_accent(const char *preference);
 void look_box(lv_obj_t *object, bool selected);
@@ -77,13 +85,32 @@ void look_solid(lv_obj_t *object);
 void look_scroll(lv_obj_t *area);
 bool look_header(const char *title);
 bool look_tabs(const char *items[][3], int count, const char *selected, bool control);
-void look_modal(lv_obj_t *frame, lv_obj_t *title);
+/* Plain pages and dialogs, in controls.c. */
+lv_obj_t *look_setting(lv_obj_t *parent, int y, const SettingsItem *item);
+bool look_setting_pair(lv_obj_t *parent, int y, const SettingsItem *left,
+                       const SettingsItem *right);
+bool look_list_row(lv_obj_t *parent, int y, const char *label, const char *value,
+                   const char *detail, const char *action, lv_obj_t **subtitle);
+bool look_choices(lv_obj_t *parent, int y, const char *title, const SettingsChoice *options,
+                  int count);
+lv_obj_t *look_bottom_button(lv_obj_t *parent, const char *label, int y, int height,
+                             const char *action, bool selected);
+bool look_message(const char *title, const char *detail, const char *label, const char *action);
+bool look_question(const char *title, const char *detail, const char *left, const char *left_action,
+                   const char *right, const char *right_action);
+bool look_waiting(const char *title, const char *detail);
+void look_modal(lv_obj_t *frame, lv_obj_t *label, const char *title, bool critical);
+bool look_modal_message(const char *message);
+bool look_number_pad(lv_obj_t **value, lv_obj_t **set);
 const char *look_visible_page(const char *route);
 void look_nav(void);
 void look_reset(void);
 void look_place(void);
 void look_finish(void);
 bool look_status(const struct StatusScreen *screen);
+bool look_progress_screen(const char *title, const PresentationPolicy *policy);
+bool look_remark(const char *words);
+bool look_wait_screen(const char *title, const char *detail, const char *label, const char *action);
 void look_brush_live(void);
 
 /* Pages, in page_code.h. */
@@ -110,6 +137,20 @@ lv_obj_t *look_spool(lv_obj_t *parent, int center_x, int center_y, int radius, l
                      const char *letter);
 void look_alert(lv_obj_t *card);
 lv_obj_t *look_bar(lv_obj_t *parent, int x, int y, int width, int percent);
+void look_placed(lv_obj_t *object); /* Already on the grid */
+const lv_font_t *look_fitting(const char *words, int width, int largest);
+lv_obj_t *look_row(lv_obj_t *parent, int x, int y, int width, const char *action);
+int look_row_name(lv_obj_t *row, const char *icon_name, const char *name, const char *note,
+                  int width);
+void look_switch(lv_obj_t *row, int center_x, bool on, bool available);
+void look_spinner(lv_obj_t *parent, int center_x, int center_y, int size);
+lv_obj_t *look_wide_setting(lv_obj_t *parent, int x, int y, int width, const SettingsItem *item);
+void look_steps_header(const char *title, int step, int count);
+void look_step_marks(lv_obj_t *parent, int right, int center_y, int step, int count);
+void look_steps_remark(const char *symbol, const char *words);
+void look_step(lv_obj_t *parent, int y, int height, const char *label, const char *state);
+void look_full_screen(const char *symbol, const char *title, const char *detail, bool waits,
+                      const char *label, const char *action);
 #else
 static inline void look_nothing(void) {}
 #define look_init() look_nothing()
@@ -124,18 +165,32 @@ static inline void look_nothing(void) {}
 #define look_scroll(area) look_nothing()
 #define look_header(title) false
 #define look_tabs(items, count, selected, control) false
-#define look_modal(frame, title) look_nothing()
+#define look_setting(parent, y, item) NULL
+#define look_setting_pair(parent, y, left, right) false
+#define look_list_row(parent, y, label, value, detail, action, subtitle) ((void)(subtitle), false)
+#define look_choices(parent, y, title, options, count) false
+#define look_bottom_button(parent, label, y, height, action, selected) NULL
+#define look_message(title, detail, label, action) false
+#define look_question(title, detail, left, left_action, right, right_action) false
+#define look_waiting(title, detail) false
+#define look_modal(frame, label, title, critical) look_nothing()
+#define look_modal_message(message) false
+#define look_number_pad(value, set) false
 #define look_visible_page(route) (route)
 #define look_nav() look_nothing()
 #define look_reset() look_nothing()
 #define look_place() look_nothing()
 #define look_finish() look_nothing()
 #define look_status(screen) false
+#define look_progress_screen(title, policy) false
+#define look_remark(words) false
+#define look_wait_screen(title, detail, label, action) false
 #define look_brush_live() look_nothing()
 #define look_home() false
 #define look_command(action) false
 #define look_result(result) look_nothing()
 #define look_keeps_objects() false
+#define look_on() false
 #define look_font(font, value, width) (font)
 #define look_image(path) (path)
 #endif

@@ -323,7 +323,10 @@ static void setup_wait(const char *title, const char *detail) {
     centered_label(title, 286, 197, 482, &font_ui_36, lv_color_hex(0xf2f4f7));
     centered_label(detail, 286, 247, 482, &font_ui_24, lv_color_hex(0xb5bfcb));
 }
+#include "look/setup.h"
 static void calibration_failure_modal(void) {
+    if (look_calibration_failure())
+        return;
     modal_frame("Some calibrations failed", 120, 60, 560, 360, true);
     lv_obj_t *subtitle = text(app.body, "Check Klipper logs", 20, 59, 520, &font_heading_28, false);
     lv_obj_set_style_text_align(subtitle, LV_TEXT_ALIGN_CENTER, 0);
@@ -1045,6 +1048,8 @@ bool first_run_action(const char *action) {
     return true;
 }
 void first_run_view(void) {
+    if (look_setup())
+        return;
     lv_obj_set_pos(app.content, 16, 0);
     lv_obj_set_size(app.content, 768, 480);
     if (screen == WELCOME) {

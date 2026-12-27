@@ -215,18 +215,14 @@ static int text_lines(const lv_font_t *font, const char *value, int width) {
     return size.y / font->line_height;
 }
 
-/* Small notes on these pages grow as far as they still take the same lines. */
+/* Small notes in the drawings grow as far as they still take the same lines. */
 const lv_font_t *look_font(const lv_font_t *font, const char *value, int width) {
-    static const char *const pages[] = {"mesh", "parts", "timezone"};
     static const lv_font_t *const sizes[] = {&font_ui_12, &font_ui_13, &font_ui_14,
                                              &font_ui_15, &font_ui_16, &font_ui_17};
-    int now = 0, best = 5;
+    int now = 0, best = 4;
     while (now < 4 && sizes[now] != font)
         now++;
-    bool page = false;
-    for (unsigned i = 0; i < sizeof(pages) / sizeof(pages[0]); i++)
-        page |= !strcmp(app.route, pages[i]);
-    if (!page || now == 4 || !value || !*value)
+    if (strcmp(app.route, "parts") || now == 4 || !value || !*value)
         return font;
     value = look_words(value);
     int lines = text_lines(font, value, width);
@@ -239,7 +235,7 @@ const lv_font_t *look_font(const lv_font_t *font, const char *value, int width) 
 const char *look_image(const char *path) {
     static char other[1400];
     const char *name = strrchr(path, '/');
-    if (!name || !starts(name, "/status-"))
+    if (!name || !(starts(name, "/status-") || starts(name, "/package-delivery")))
         return path;
     snprintf(other, sizeof(other), "%.*s/look-%s", (int)(name - path), path, name + 1);
     return access(other, R_OK) ? path : other;
@@ -399,19 +395,25 @@ void look_solid(lv_obj_t *object) {
 }
 
 void look_scroll(lv_obj_t *area) {
+    /* The original lists start and end at slightly different heights. */
+    if (lv_obj_get_parent(area) == app.content) {
+        int top = lv_obj_get_style_y(area, 0), bottom = top + lv_obj_get_style_height(area, 0);
+        top = top >= 77 && top < 100 ? GRID_BODY : top;
+        bottom = bottom > 440 ? HEIGHT - 12 : bottom > 366 && bottom < 392 ? GRID_ROW - 8 : bottom;
+        lv_obj_set_y(area, top);
+        lv_obj_set_height(area, bottom - top);
+    }
     lv_obj_set_style_width(area, 4, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(area, rgb(LOOK_GRAY), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(area, LV_OPA_COVER, LV_PART_SCROLLBAR);
     lv_obj_set_style_radius(area, 2, LV_PART_SCROLLBAR);
 }
 
-void look_modal(lv_obj_t *frame, lv_obj_t *title) {
-    (void)title;
-    lv_obj_set_style_radius(frame, 18, 0);
-    lv_obj_set_style_bg_opa(app.overlay, 200, 0);
-}
-
 /* ---- Building blocks ---- */
+
+void look_placed(lv_obj_t *object) {
+    lv_obj_add_flag(object, PLACED);
+}
 
 void look_page(void) {
     lv_obj_set_pos(app.content, 0, 0);
@@ -479,7 +481,8 @@ lv_obj_t *look_spool(lv_obj_t *parent, int center_x, int center_y, int radius, l
     lv_obj_set_style_border_width(spool, 2, 0);
     if (!letter)
         return spool;
-    int hub = radius / 2;
+    bool two = strlen(letter) > 1;
+    int hub = two ? radius * 5 / 8 : radius / 2;
     lv_obj_t *center = box(spool, 0, 0, hub * 2, hub * 2, false);
     lv_obj_clear_flag(center, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(center);
@@ -487,7 +490,8 @@ lv_obj_t *look_spool(lv_obj_t *parent, int center_x, int center_y, int radius, l
     lv_obj_set_style_bg_color(center, rgb(LOOK_BACK), 0);
     lv_obj_set_style_border_color(center, rgb(LOOK_LIGHT), 0);
     lv_obj_set_style_border_width(center, 2, 0);
-    const lv_font_t *font = strlen(letter) > 1 ? &font_ui_14
+    const lv_font_t *font = two && radius < 26 ? &font_ui_14
+                            : two              ? &font_ui_18
                             : radius > 40      ? &font_ui_28
                             : radius > 28      ? &font_ui_20
                                                : &font_ui_16;
@@ -730,25 +734,6 @@ void look_finish(void) {
         return;
     lv_obj_update_layout(app.content);
     stretch(app.content);
-    if (strcmp(app.route, "parts") || lv_obj_get_child_cnt(app.content) < 2)
-        return;
-    /* The outline of the chosen part would touch the words at its right edge. */
-    lv_obj_t *list = lv_obj_get_child(app.content, -1);
-    for (unsigned i = 0; i < lv_obj_get_child_cnt(list); i++) {
-        lv_obj_t *row = lv_obj_get_child(list, i), *name = NULL;
-        int notes = 0;
-        for (unsigned n = 0; n < lv_obj_get_child_cnt(row); n++) {
-            lv_obj_t *words = lv_obj_get_child(row, n);
-            if (lv_obj_get_style_text_align(words, 0) == LV_TEXT_ALIGN_RIGHT) {
-                lv_obj_set_x(words, lv_obj_get_style_x(words, 0) - 8);
-                if (notes++)
-                    lv_obj_set_y(words, 26);
-            } else if (lv_obj_check_type(words, &lv_label_class) && *lv_label_get_text(words))
-                name = words;
-        }
-        if (notes > 1 && name) /* The larger note below needs the space. */
-            lv_obj_set_y(name, 7);
-    }
 }
 
 /* ---- Status pages: faults, bed debris, print problems, nozzle cleaning ---- */
@@ -798,9 +783,10 @@ void look_alert(lv_obj_t *card) {
 static int status_words(lv_obj_t *area, const char *message, int width, bool steps, int smaller,
                         bool bullets) {
     char *copy = strdup(message), *rest = copy, *line;
-    static const lv_font_t *const fonts[] = {&font_ui_24, &font_ui_22, &font_ui_20, &font_ui_18};
+    static const lv_font_t *const fonts[] = {&font_ui_28, &font_ui_24, &font_ui_22, &font_ui_20,
+                                             &font_ui_18};
     const lv_font_t *title = fonts[smaller];
-    const lv_font_t *body = steps ? fonts[smaller ? smaller + 1 : 2] : title;
+    const lv_font_t *body = steps ? fonts[smaller > 1 ? smaller + 1 : 3] : title;
     int y = 0;
     bool first = true;
     while (copy && (line = strsep(&rest, "\n"))) {
@@ -857,7 +843,7 @@ static void brushing_words(const char *message, int left, int width) {
     lv_obj_set_size(area, width - 24, GRID_BODY_HEIGHT - 94);
     /* The white label at the top says that it is hot. */
     status_words(area, copy ? copy + (starts(copy, "HOT! ") ? 5 : 0) : message, width - 40, false,
-                 2, true);
+                 3, true);
     if (note) {
         lv_obj_t *card = look_card(GRID_LEFT, GRID_ROW, GRID_LEFT_WIDTH, GRID_ROW_HEIGHT);
         look_symbol(card, "cool", 40, GRID_ROW_HEIGHT / 2, 36, LOOK_GRAY);
@@ -912,10 +898,16 @@ bool look_status(const StatusScreen *screen) {
         char *shown = strdup(words);
         bool steps = shown && strstr(shown, "\n1. ");
         /* As large as fits; what does not fit at the smallest size scrolls. */
-        for (int smaller = steps ? 0 : 1; shown && smaller < 3; smaller++) {
+        for (int smaller = steps; shown && smaller < 4; smaller++) {
             lv_obj_clean(area);
-            if (status_words(area, shown, width - 40, steps, smaller, false) <= size - 28)
-                break;
+            int height = status_words(area, shown, width - 40, steps, smaller, false);
+            if (height > size - 28)
+                continue;
+            if (!steps) { /* A short message stands in the middle, next to the picture. */
+                lv_obj_set_y(area, GRID_BODY + (size - height) / 2);
+                lv_obj_set_height(area, height);
+            }
+            break;
         }
         free(shown);
         free(brief);
@@ -932,6 +924,27 @@ bool look_status(const StatusScreen *screen) {
         status_action(screen->tertiary_label, screen->tertiary_action, 4, false);
     }
     status_action(screen->primary_label, screen->primary_action, 2, true);
+    return true;
+}
+
+/* Updates and lost connections, without the navigation. */
+bool look_progress_screen(const char *title, const PresentationPolicy *policy) {
+    PresentationStage stage = policy->stage;
+    bool complete = stage == PRESENTATION_PACKAGE_COMPLETE;
+    bool logs = stage == PRESENTATION_LOG_EXPORT, reboot = stage == PRESENTATION_SYSTEM_REBOOT;
+    look_full_screen(logs     ? "usb"
+                     : reboot ? "power"
+                              : NULL,
+                     title, policy->detail, !complete, complete ? "OK" : NULL, "packages_ok");
+    if (logs || reboot)
+        return true;
+    if (complete || stage == PRESENTATION_PACKAGE_UPDATE || stage == PRESENTATION_FIRMWARE_UPDATE) {
+        status_picture("status-printer-base", 32, 90, 300, 300);
+        status_picture("package-delivery-136", 111, 234, 144, 83);
+    } else {
+        status_picture("status-touchscreen-base", 27, 148, 310, 183);
+        status_picture("status-connection-overlay", 118, 204, 128, 72);
+    }
     return true;
 }
 

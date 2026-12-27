@@ -305,26 +305,30 @@ static bool heat_page(void) {
     look_page();
     ui_tabs(false, "heat");
     int width = (GRID_WIDTH - (count - 1) * GRID_GAP) / count;
+    /* During a print there is nothing below, so the panels take the space. */
+    bool tile = !app.printing && !app.paused;
+    const int height = tile ? GRID_BODY_HEIGHT : GRID_FULL_HEIGHT;
+    const int middle = tile ? 74 : 112, goal = height - (tile ? 74 : 92);
     for (int i = 0; i < count; i++) {
         cJSON *heater = cJSON_GetArrayItem(J("heaters"), i);
         const char *key = jstr(heater, "key", "");
         char action[100];
         snprintf(action, sizeof(action), "temperature:%s", key);
         lv_obj_t *card = button(app.content, "", GRID_LEFT + i * (width + GRID_GAP), GRID_BODY,
-                                width, GRID_BODY_HEIGHT, action, false);
+                                width, height, action, false);
         lv_obj_set_style_border_width(card, 0, 0);
         look_symbol(card, heater_icons[heater_kind(key)], 38, 38, 38, LOOK_GRAY);
         look_text(card, jstr(heater, "label", ""), 68, 38 - font_ui_24.line_height / 2, width - 76,
                   &font_ui_24, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
         app.current[i] =
-            look_text(card, "", 14, 74, width - 16, &font_look_84, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
-        look_symbol(card, "arrow-right", 34, 202, 28, LOOK_GRAY);
+            look_text(card, "", 14, middle, width - 16, &font_look_84, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+        look_symbol(card, "arrow-right", 34, goal, 28, LOOK_GRAY);
         app.temperature_arrow[i] = NULL;
-        live.targets[i] = look_text(card, "", 56, 202 - font_ui_30.line_height / 2, width - 60,
+        live.targets[i] = look_text(card, "", 56, goal - font_ui_30.line_height / 2, width - 60,
                                     &font_ui_30, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
-        live.bars[i] = look_bar(card, 20, 240, width - 40, 0);
+        live.bars[i] = look_bar(card, 20, height - 36, width - 40, 0);
     }
-    if (!app.printing && !app.paused)
+    if (tile)
         look_action("cool", "All off", 2, 2, "{\"action\":\"heaters_off\"}", TILE_PLAIN);
     return true;
 }
@@ -773,10 +777,35 @@ static bool list_shown(bool recording) {
            (!recording && !strcmp(app.route, "file"));
 }
 
+/* A video: its picture and name, then save and delete. */
+static void video_row_create(BrowserRow *row) {
+    row->card = look_row(browser.list, 0, 0, GRID_WIDTH, NULL);
+    lv_obj_set_height(row->card, BROWSER_ROW_HEIGHT);
+    lv_obj_add_flag(row->card, LV_OBJ_FLAG_EVENT_BUBBLE);
+    row->content = lv_obj_create(row->card);
+    lv_obj_remove_style_all(row->content);
+    lv_obj_set_size(row->content, GRID_WIDTH - 176, BROWSER_ROW_HEIGHT);
+    lv_obj_clear_flag(row->content, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t **keys[] = {&row->save, &row->remove};
+    static const char *const symbols[] = {"save", "trash-2"};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *key = button_fixed(row->card, "", GRID_WIDTH - 176 + i * 88, 0, 88,
+                                     BROWSER_ROW_HEIGHT, "", false);
+        lv_obj_add_flag(key, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_set_style_border_width(key, 0, 0);
+        lv_obj_set_style_bg_opa(key, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(key, LV_OPA_COVER, LV_STATE_PRESSED);
+        look_symbol(key, symbols[i], 44, BROWSER_ROW_HEIGHT / 2, 34, LOOK_GRAY);
+        *keys[i] = key;
+    }
+}
+
 static bool list_row_create(void *browser_row, bool recording) {
-    if (recording)
-        return false;
     BrowserRow *row = browser_row;
+    if (recording) {
+        video_row_create(row);
+        return true;
+    }
     int width = GRID_RIGHT_WIDTH;
     row->card = box(browser.list, 0, 0, width, BROWSER_ROW_HEIGHT, false);
     lv_obj_clear_flag(row->card, LV_OBJ_FLAG_CLICKABLE);
@@ -797,7 +826,7 @@ static bool list_row_create(void *browser_row, bool recording) {
 
 static bool list_row_content(lv_obj_t *content, const cJSON *item, const char *thumbnail,
                              bool recording) {
-    int width = recording ? 480 : GRID_RIGHT_WIDTH;
+    int width = recording ? GRID_WIDTH - 176 : GRID_RIGHT_WIDTH;
     lv_obj_clean(content);
     const char *path = jstr(item, "path", "");
     const char *open = app.preview_waiting ? app.file : S("file");
@@ -1048,6 +1077,7 @@ static bool mapping_page(void) {
 }
 
 #include "objects.h"
+#include "plain_pages.h"
 
 /* ---- Hooks ---- */
 
@@ -1095,7 +1125,7 @@ static bool look_view(const char *route) {
         return objects_page();
     if (!strcmp(route, "display"))
         ui_header("Display & appearance");
-    return !strcmp(route, "display") && display_page();
+    return plain_page(route) || (!strcmp(route, "display") && display_page());
 }
 
 void look_reset(void) {

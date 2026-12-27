@@ -60,7 +60,7 @@ install(DIRECTORY ${SCREEN_ROOT}/backend/ DESTINATION share/k2-unlocked-screen/b
 
 target_sources(k2-unlocked-screen PRIVATE ${SCREEN_ROOT}/src/color_names.c)
 if(SCREEN_LOOK)
- target_sources(k2-unlocked-screen PRIVATE ${SCREEN_ROOT}/src/look/look.c)
+ target_sources(k2-unlocked-screen PRIVATE ${SCREEN_ROOT}/src/look/look.c ${SCREEN_ROOT}/src/look/controls.c)
  target_compile_definitions(k2-unlocked-screen PRIVATE SCREEN_LOOK)
 endif()
 

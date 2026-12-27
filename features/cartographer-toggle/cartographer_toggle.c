@@ -283,7 +283,8 @@ void cartographer_view(void) {
         status = *error ? error : "The change could not be confirmed. Check printer status.";
     else if (*reason || enabled_field(feature, "restart_pending"))
         status = *reason ? reason : "A previous change still needs a successful restart.";
-    text(app.content, status, 16, hardware_preview_mode() ? 179 : 211, 642, &font_ui_17, true);
+    if (!look_remark(status))
+        text(app.content, status, 16, hardware_preview_mode() ? 179 : 211, 642, &font_ui_17, true);
     bool wizard_editor =
         app.history_count && !strcmp(app.history[app.history_count - 1], "first_run");
     if (hardware_preview_mode() && (hardware_preview_dirty() || wizard_editor))
@@ -456,29 +457,34 @@ void cartographer_screen(void) {
                      active->label);
         bool tuning = enabled_field(active, "tuning");
         const char *stage = S("hardware_stage");
+        const char *detail =
+            batch_active && *stage ? stage
+            : preview_apply        ? "Restarting Klipper. Please wait for the printer to reconnect"
+            : tuning               ? "Heating the nozzle and saving PID settings. Please wait."
+                                   : "Applying settings and restarting Klipper. Please wait.";
+        if (look_on()) {
+            lv_obj_del(spinner);
+            look_wait_screen(message, detail, NULL, NULL);
+            return;
+        }
         lv_obj_t *label = text(app.content, message, 40, 214, 720, &font_ui_36, false);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-        label =
-            text(app.content,
-                 batch_active && *stage ? stage
-                 : preview_apply ? "Restarting Klipper. Please wait for the printer to reconnect"
-                 : tuning        ? "Heating the nozzle and saving PID settings. Please wait."
-                                 : "Applying settings and restarting Klipper. Please wait.",
-                 60, 282, 680, &font_ui_20, true);
+        label = text(app.content, detail, 60, 282, 680, &font_ui_20, true);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
     } else {
         char message[100];
         snprintf(message, sizeof(message), "%s",
                  *batch_error ? "Hardware settings could not be applied"
                               : "Hardware change failed");
+        const char *detail =
+            *batch_error          ? batch_error
+            : *error_text(active) ? error_text(active)
+                                  : "The operation timed out. Check printer status before retrying.";
+        if (look_wait_screen(message, detail, "Close", "cartographer_dismiss"))
+            return;
         lv_obj_t *label = text(app.content, message, 40, 140, 720, &font_heading_28, false);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-        label = text(app.content,
-                     *batch_error ? batch_error
-                     : *error_text(active)
-                         ? error_text(active)
-                         : "The operation timed out. Check printer status before retrying.",
-                     80, 210, 640, &font_ui_20, true);
+        label = text(app.content, detail, 80, 210, 640, &font_ui_20, true);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         button_fixed(app.content, "Close", 260, 370, 280, 64, "cartographer_dismiss", false);
     }

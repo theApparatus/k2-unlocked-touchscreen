@@ -69,6 +69,8 @@ static void marker(lv_obj_t *picture, lv_point_t at, int across, const cJSON *pa
 
 /* Below the marker, or above it near the bottom of the picture. */
 static void name_tag(lv_obj_t *picture, const char *name, lv_point_t at, int across, int width) {
+    if (look_on()) /* The list beside the drawing says it. */
+        return;
     lv_point_t size;
     lv_txt_get_size(&size, name, &font_ui_15, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     int w = size.x + 14, h = size.y + 6;
@@ -264,6 +266,7 @@ static void group_tabs(void) {
     }
 }
 
+#include "look/parts_page.h"
 void parts_view(void) {
     cJSON *parts = J("parts"), *part;
     if (!cJSON_GetArraySize(parts)) {
@@ -271,7 +274,8 @@ void parts_view(void) {
                        "back");
         return;
     }
-    group_tabs();
+    if (!look_on())
+        group_tabs();
     if (!in_group(find(selected))) {
         const cJSON *first = NULL;
         cJSON_ArrayForEach(part, parts) {
@@ -284,6 +288,8 @@ void parts_view(void) {
         }
         snprintf(selected, sizeof(selected), "%s", jstr(first, "id", ""));
     }
+    if (look_parts())
+        return;
     const int size = 296;
     const cJSON *chosen = find(selected), *chosen_state = state_of(selected);
     if (!cJSON_GetArraySize(jget(chosen, "spots")))
