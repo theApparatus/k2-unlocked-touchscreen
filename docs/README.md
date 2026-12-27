@@ -915,11 +915,19 @@ confirmed stay in the original code. Build with `-DSCREEN_LOOK=OFF` for the orig
 | --- | --- |
 | `src/look/look.h` | Colors, page grid and the hooks that the original files call |
 | `src/look/look.c` | Shared controls, titles, tabs, navigation, fault and cleaning pages |
+| `src/look/controls.c` | Shared parts: rows, choices, buttons, dialogs, messages and guided steps |
 | `src/look/page_code.h` | Home, Heat, Move, Filament, Files, print start and Display. Part of `views.c` |
 | `src/look/objects.h` | Skipping one object of a print. Part of `page_code.h` |
+| `src/look/plain_pages.h` | Tune, Calibrate, CFS, spool details, logs, time zone and software |
+| `src/look/keyboard.h` | Keyboard with its three Shift states, and the temperature dialog |
+| `src/look/mesh_page.h`, `parts_page.h`, `setup.h`, `screws.h` | Pages of `mesh.c`, `parts.c`, first setup and bed screws |
+| `src/look/icons.def` | Which icon belongs to a row, a button or a message |
 | `src/look/words.def` | Wording: upstream's text and what the screen shows instead |
 | `assets/look/build.py` | Fonts and icons. `build_assets.py` runs it |
 | `tests/test_look.py` | Compares both looks: same actions, same locks |
+
+New pages should use the parts in `controls.c`, so that they match the others. `GRADIENT` in
+`look.c` sets how strongly panels and buttons are shaded: 0 is flat.
 
 After an update from upstream, run the tests with both looks. `test_look.py` names each original
 page that changed. Its first lines explain how to record a new reference.
