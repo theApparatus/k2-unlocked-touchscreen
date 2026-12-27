@@ -8,7 +8,7 @@
 #include <string.h>
 
 static struct {
-    bool down, drag;
+    bool down, drag, crossed;
     lv_point_t start, now;
 } touch;
 
@@ -24,13 +24,13 @@ static bool still_on_key(lv_obj_t *object) {
            lv_obj_hit_test(object, &touch.now);
 }
 
-/* A list below the finger that still moves: this touch only stops it. */
-static bool on_moving_list(lv_indev_t *input) {
-    if (lv_indev_get_scroll_obj(input))
-        return true;
-    lv_obj_t *object = lv_indev_search_obj(lv_scr_act(), &touch.start);
+/* A list below the finger that moves. One beside it does not matter: Stop must
+ * work while a long message still rolls. */
+static bool on_moving_list(lv_indev_t *input, lv_obj_t *object) {
+    lv_obj_t *moving = lv_indev_get_scroll_obj(input);
     for (; object; object = lv_obj_get_parent(object))
-        if (lv_obj_has_flag(object, LV_OBJ_FLAG_SCROLLABLE) && lv_anim_get(object, NULL))
+        if (object == moving ||
+            (lv_obj_has_flag(object, LV_OBJ_FLAG_SCROLLABLE) && lv_anim_get(object, NULL)))
             return true;
     return false;
 }
@@ -43,14 +43,16 @@ void tap_sample(lv_indev_t *input, lv_point_t point, bool down) {
     touch.down = down;
     if (begins) {
         touch.start = point;
-        touch.drag = on_moving_list(input);
+        touch.drag = on_moving_list(input, lv_indev_search_obj(lv_scr_act(), &point));
+        touch.crossed = false;
         return;
     }
+    int x = abs(point.x - touch.start.x), y = abs(point.y - touch.start.y);
+    touch.crossed |= y >= TAP_DISTANCE && y > x;
     if (touch.drag)
         return;
     lv_obj_t *object = input->proc.types.pointer.act_obj;
-    int x = point.x - touch.start.x, y = point.y - touch.start.y;
-    if (!lv_indev_get_scroll_obj(input) &&
+    if (!on_moving_list(input, object) &&
         (x * x + y * y < TAP_DISTANCE * TAP_DISTANCE || still_on_key(object)))
         return;
     touch.drag = true;
@@ -76,5 +78,5 @@ bool tap_accepted(const char *action) {
 }
 
 bool tap_crossed(void) {
-    return touch.drag && abs(touch.now.y - touch.start.y) > abs(touch.now.x - touch.start.x);
+    return touch.crossed;
 }

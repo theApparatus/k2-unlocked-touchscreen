@@ -171,6 +171,42 @@ class DragTests(unittest.TestCase):
         self.assertEqual(self.run_screen("restart", data, [*steps, *wobble(x, y)])[1], ["confirmed"])
         self.assertEqual(self.run_screen("restart", data, [*steps, *wobble(20, 20)])[1], ["outside"])
 
+    def test_a_button_beside_a_moving_list_works_at_once(self):
+        data = preview_case("printing")
+        data["gcode_prompt"] = {"id": 8, "title": "Check the print", "detail": "Look at the first layer. " * 40,
+                                "buttons": [{"label": word, "script": word} for word in ("Continue", "Stop")]}
+        items, _, _, _ = self.run_screen("home", data, [])
+        stop = self.middle(items, "gcode_prompt_button:1")
+        flick = [finger(400, 220, True), finger(400, 200, True), finger(400, 160, True), finger(400, 120, False)]
+        one, later = (self.run_screen("home", data, [*flick, *[{"advance_ms": 20}] * n])[3] for n in (0, 2))
+        self.assertNotEqual(one, later)  # The text still moves when the finger comes down again.
+        for touch in (tap, wobble):
+            _, taps, commands, _ = self.run_screen("home", data, [*flick, *touch(*stop)])
+            self.assertEqual(taps, ["gcode_prompt_button:1"])
+            self.assertEqual([(c["action"], c["index"]) for c in commands], [("gcode_prompt_button", 1)])
+        # A drag there is still not a tap, and neither is a touch that stops the text.
+        self.assertEqual(self.run_screen("home", data, [*flick, *drag(*stop, 0, -20)])[1], [])
+        self.assertEqual(self.run_screen("home", data, [*flick, *tap(400, 200)])[1], [])
+
+    def test_the_stop_question_is_right_when_the_print_pauses_or_goes_on(self):
+        printing = preview_case("printing")
+        paused = screens.changed(printing, {"status/print_stats/state": "paused", "print_stage": ""})
+        paused.pop("preview", None)
+        words = None
+        for now, then in ((printing, paused), (paused, printing)):
+            for change in ([], [{"snapshot": then}]):
+                items, _, _, picture = self.run_screen("home", now, ["cancel_print", *change])
+                x, y, width, height = next(item["rect"] for item in items if item["action"] == "close")
+                answer = [picture[(line * 800 + x) * 3:(line * 800 + x + width) * 3] for line in range(y, y + height)]
+                words = words or ((x, y, width, height), answer)
+                self.assertEqual(((x, y, width, height), answer), words)
+            # It changes nothing, also when the state changes below the finger.
+            touch = tap(x + width // 2, y + height // 2)
+            items, taps, commands, _ = self.run_screen(
+                "home", now, ["cancel_print", touch[0], {"snapshot": then}, touch[1]])
+            self.assertEqual((taps, commands), (["close"], []))
+            self.assertNotIn("confirmed", [item["action"] for item in items])
+
     def test_sliders_follow_the_finger_sideways_only(self):
         data = preview_case("idle")
         items, _, _, before = self.run_screen("fans", data, [])
@@ -181,6 +217,17 @@ class DragTests(unittest.TestCase):
         _, _, commands, after = self.run_screen("fans", data, drag(x, y, 5, 120))
         self.assertEqual(commands, [])
         self.assertEqual(after, before)
+        # It stays a swipe when the finger comes back or turns sideways.
+        for path in (((0, 40), (0, 0)), ((0, 40), (80, 0)), ((3, -40), (90, -5)), ((0, 40), (2, 3), (60, 0))):
+            with self.subTest(path=path):
+                touch = [finger(x, y, True), *(finger(x + a, y + b, True) for a, b in path),
+                         finger(x + path[-1][0], y + path[-1][1], False)]
+                _, _, commands, after = self.run_screen("fans", data, touch)
+                self.assertEqual(commands, [])
+                self.assertEqual(after, before)
+        # The next touch is a new one, and a sideways move may sink a little.
+        touch = [*drag(x, y, 5, 120), *drag(x, y, 80, 25)]
+        self.assertEqual([c["action"] for c in self.run_screen("fans", data, touch)[2]], ["fan"])
 
     def test_keys_count_until_the_finger_leaves_them(self):
         data = preview_case("idle")

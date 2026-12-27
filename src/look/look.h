@@ -118,7 +118,6 @@ bool look_number_pad(lv_obj_t **value, lv_obj_t **set);
 const char *look_visible_page(const char *route);
 void look_nav(void);
 const char *look_fault_title(const char *title, bool klipper, bool restart);
-const char *look_keep(void);
 /* Faults where a person has to look at the printer first: a plain title and what
  * to do, with the original text below. False leaves both as they are. */
 bool look_known_fault(const char *detail, const char **title, const char **words);

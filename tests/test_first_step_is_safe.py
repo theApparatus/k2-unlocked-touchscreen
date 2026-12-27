@@ -102,6 +102,38 @@ class SafeTests(unittest.TestCase):
             self.assertFalse(bright(message), message)
 
 
+    @unittest.skipUnless(NEW_LOOK, "The original look keeps its texts")
+    def test_a_failed_restart_does_not_hide_what_to_check_first(self):
+        def parts(message, error=None):
+            data = copy.deepcopy(self.data)
+            data["status"]["webhooks"] = {"state": "shutdown", "state_message": message}
+            if error:
+                data["result"] = {"action": "firmware_restart", "success": False, "error": error}
+            items, _ = self.render("printer_status", data=data)
+            pixels = (self.path / "screen.ppm").read_bytes()[-800 * 480 * 3:]
+            title, words, buttons = (b"".join(pixels[(y * 800 + left) * 3:(y * 800 + 788) * 3] for y in range(*rows))
+                                     for left, rows in ((96, (12, 76)), (384, (88, 200)), (448, (376, 468))))
+            everything = b"".join(pixels[(y * 800 + 384) * 3:(y * 800 + 788) * 3] for y in range(88, 364))
+            self.assertIn("restart:firmware", [item["action"] for item in items])
+            return title, words, buttons, everything
+
+        for message in ("fan_feedback: chamber heater fan stalled — chamber heater emergency stop",
+                        "Heater extruder not heating at expected rate", "MCU shutdown: ADC out of range"):
+            for error in ("Request timed out", "Klipper did not answer. " * 40):
+                with self.subTest(message=message, error=error[:20]):
+                    before, after = parts(message), parts(message, error)
+                    self.assertEqual(after[0], before[0])  # The name of the fault.
+                    self.assertEqual(after[2], before[2])  # No bright button.
+                    self.assertNotEqual(after[3], before[3])  # The restart error is added.
+        # The steps stand at the same place, not below the error.
+        self.assertEqual(parts("Heater extruder not heating at expected rate", "Request timed out")[1],
+                         parts("Heater extruder not heating at expected rate", "Other reason")[1])
+        # Any other stop still says that the restart failed.
+        before, after = parts("Timer too close"), parts("Timer too close", "Request timed out")
+        self.assertNotEqual(after[0], before[0])
+        self.assertEqual(after[2], before[2])
+
+
 class PullTests(unittest.TestCase):
     def test_the_steps_say_what_is_hot_and_where_to_hold(self):
         # Word for word what the driver reports.

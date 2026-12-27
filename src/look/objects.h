@@ -563,8 +563,8 @@ static bool objects_page(void) {
         look_tile(last ? "square" : "skip-object", last ? "Stop print" : label, GRID_LEFT, GRID_ROW,
                   GRID_LEFT_WIDTH, GRID_ROW_HEIGHT, last ? "cancel_print" : "skip_confirm",
                   TILE_LOSES);
-        look_tile("close", last ? look_keep() : "Cancel", GRID_RIGHT, GRID_ROW, GRID_RIGHT_WIDTH,
-                  GRID_ROW_HEIGHT, "skip_cancel", TILE_MAIN);
+        look_tile(last ? "back" : "close", last ? "Back" : "Cancel", GRID_RIGHT, GRID_ROW,
+                  GRID_RIGHT_WIDTH, GRID_ROW_HEIGHT, "skip_cancel", TILE_MAIN);
     } else {
         if (waiting)
             skip_words(waiting, true, false);

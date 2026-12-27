@@ -609,16 +609,12 @@ bool look_empty(lv_obj_t *list, const char *words) {
 
 /* The title asks, both answers say what they do. "loses" is the icon of an
  * answer that cannot be undone. The text and the command stay the original's. */
-/* This answer only closes the question: a paused print stays paused. */
-const char *look_keep(void) {
-    return app.paused ? "Keep paused" : "Keep printing";
-}
-
 void look_confirm(const char *kind, const char *command) {
     static const struct {
         const char *kind, *title, *stay, *go, *loses;
     } questions[] = {
-        {"cancel", "Stop this print?", NULL, "Stop print", "square"},
+        /* It only closes the question, and the print can pause or go on meanwhile. */
+        {"cancel", "Stop this print?", "Back", "Stop print", "square"},
         {"motors", "Turn motors off?", NULL, "Motors off", "motor-off"},
         {"slot_clear", NULL, NULL, NULL, "restart"},
         {"delete", NULL, NULL, "Delete", "trash-2"},
@@ -645,9 +641,7 @@ void look_confirm(const char *kind, const char *command) {
     for (unsigned i = 0; i < sizeof(questions) / sizeof(questions[0]); i++) {
         if (!same(kind, questions[i].kind))
             continue;
-        const char *title = questions[i].title, *stay = questions[i].stay;
-        if (same(kind, "cancel"))
-            stay = look_keep();
+        const char *title = questions[i].title;
         char named[160];
         if (same(kind, "wifi_join")) {
             snprintf(named, sizeof(named), "Join \"%s\"?", jstr(request, "ssid", ""));
@@ -666,7 +660,7 @@ void look_confirm(const char *kind, const char *command) {
             if (same(action, "confirmed"))
                 go = answer;
             const char *words = same(action, "confirmed") ? questions[i].go
-                                : same(action, "close")   ? stay
+                                : same(action, "close")   ? questions[i].stay
                                                           : NULL;
             if (words)
                 lv_label_set_text(lv_obj_get_child(answer, 0), words);

@@ -2143,6 +2143,9 @@ static void status_message_panel(const char *title, const char *detail, const ch
 static void printer_status_view(const PresentationPolicy *policy) {
     const char *detail = policy->detail;
     const char *source = "PRINTER STATUS";
+    /* A fault that needs a look at the printer stays first after a failed restart. */
+    static char with_restart[1400];
+    *with_restart = 0;
     if (policy->surface == WARNING) {
         const char *state = S("status.webhooks.state");
         const char *fault = S("status.webhooks.state_message");
@@ -2154,8 +2157,15 @@ static void printer_status_view(const PresentationPolicy *policy) {
         if ((!strcmp(S("result.action"), "firmware_restart") ||
              !strcmp(S("result.action"), "restart")) &&
             !B("result.success") && *S("result.error")) {
-            detail = S("result.error");
-            source = "RESTART FAILED";
+            const char *title = NULL, *words = NULL;
+            if (!strcmp(source, "KLIPPER MESSAGE") && look_known_fault(fault, &title, &words)) {
+                snprintf(with_restart, sizeof(with_restart), "Restart failed: %.300s\n%s",
+                         S("result.error"), fault);
+            } else {
+                (void)title, (void)words;
+                detail = S("result.error");
+                source = "RESTART FAILED";
+            }
         }
     }
     bool cable = presentation_cable_fault() &&
@@ -2232,7 +2242,8 @@ static void printer_status_view(const PresentationPolicy *policy) {
             .primary_action = "restart:firmware",
         };
         /* The check comes first, so restarting is not the main button. */
-        screen.no_main_button = look_known_fault(detail, &screen.title, &screen.detail);
+        screen.no_main_button =
+            look_known_fault(*with_restart ? with_restart : detail, &screen.title, &screen.detail);
         status_screen_render(&screen);
     } else if (look_header("Printer status")) {
         look_waiting(policy->title, detail);

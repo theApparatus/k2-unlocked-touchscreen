@@ -14,6 +14,7 @@ void tap_sample(lv_indev_t *input, lv_point_t point, bool down);
 void tap_reset(void);
 /* True when the touch that ends now was a tap. For click and release events. */
 bool tap_accepted(const char *action);
-/* A finger that went up or down over a slider did not mean to move it. */
+/* A finger that went up or down over a slider did not mean to move it. That
+ * stays so until it lifts, also when it comes back or turns sideways. */
 bool tap_crossed(void);
 #endif
