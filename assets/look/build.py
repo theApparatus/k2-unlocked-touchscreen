@@ -76,7 +76,7 @@ def gray_pictures(out):
         pixels = []
         for red, green, blue, alpha in image.getdata():
             strong = max(red, green, blue) - min(red, green, blue) > 90 and max(red, green, blue) > 150
-            level = 241 if strong else round(.299 * red + .587 * green + .114 * blue)
+            level = (105 if "package" in source.name else 241) if strong else round(.299 * red + .587 * green + .114 * blue)
             pixels.append((level, min(255, level + 2), min(255, level + 4), alpha))
         image.putdata(pixels)
         image.save(out / f"look-{source.name}")

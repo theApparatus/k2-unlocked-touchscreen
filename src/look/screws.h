@@ -23,7 +23,7 @@ static void screw_toggle(int x, int y, const char *symbol, const char *label, bo
     lv_obj_t *row = look_row(app.content, x, y, width, action);
     lv_obj_set_height(row, height);
     look_symbol(row, symbol, 42, height / 2, 34, LOOK_GRAY);
-    const lv_font_t *font = look_fitting(label, width - 78 - 116, 22);
+    const lv_font_t *font = look_fitting(label, width - 78 - 116, width == SCREW_HALF ? 20 : 22);
     lv_obj_t *name = text(row, label, 78, 0, width - 78 - 116, font, false);
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 78, 0);
     look_switch(row, width - 60, on, true);

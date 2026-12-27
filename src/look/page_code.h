@@ -304,7 +304,6 @@ static bool heat_page(void) {
         return false; /* The original page explains why. */
     look_page();
     ui_tabs(false, "heat");
-    int width = (GRID_WIDTH - (count - 1) * GRID_GAP) / count;
     /* During a print there is nothing below, so the panels take the space. */
     bool tile = !app.printing && !app.paused;
     const int height = tile ? GRID_BODY_HEIGHT : GRID_FULL_HEIGHT;
@@ -314,14 +313,16 @@ static bool heat_page(void) {
         const char *key = jstr(heater, "key", "");
         char action[100];
         snprintf(action, sizeof(action), "temperature:%s", key);
-        lv_obj_t *card = button(app.content, "", GRID_LEFT + i * (width + GRID_GAP), GRID_BODY,
-                                width, height, action, false);
+        const int span = GRID_WIDTH + GRID_GAP, left = i * span / count;
+        const int width = (i + 1) * span / count - left - GRID_GAP;
+        lv_obj_t *card =
+            button(app.content, "", GRID_LEFT + left, GRID_BODY, width, height, action, false);
         lv_obj_set_style_border_width(card, 0, 0);
         look_symbol(card, heater_icons[heater_kind(key)], 38, 38, 38, LOOK_GRAY);
         look_text(card, jstr(heater, "label", ""), 68, 38 - font_ui_24.line_height / 2, width - 76,
                   &font_ui_24, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
         app.current[i] =
-            look_text(card, "", 14, middle, width - 16, &font_look_84, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+            look_text(card, "", 18, middle, width - 16, &font_look_84, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
         look_symbol(card, "arrow-right", 34, goal, 28, LOOK_GRAY);
         app.temperature_arrow[i] = NULL;
         live.targets[i] = look_text(card, "", 56, goal - font_ui_30.line_height / 2, width - 60,
@@ -418,21 +419,21 @@ static bool move_page(void) {
     if (ui_unavailable("Movement", "moving the axes"))
         return true;
     look_card(GRID_LEFT, GRID_BODY, GRID_LEFT_WIDTH, GRID_BODY_HEIGHT);
-    const int x = 226, z = 402, y = GRID_BODY + GRID_BODY_HEIGHT / 2;
-    lv_obj_t *pads[] = {look_card(x - 122, y - 122, 244, 244), look_card(z - 38, y - 122, 76, 244)};
+    const int x = 220, z = 388, y = GRID_BODY + GRID_BODY_HEIGHT / 2;
+    lv_obj_t *pads[] = {look_card(x - 116, y - 116, 232, 232), look_card(z - 38, y - 116, 76, 232)};
     for (int i = 0; i < 2; i++) {
         lv_obj_set_style_radius(pads[i], LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(pads[i], lv_color_hex(LOOK_TRACK), 0);
     }
     bool flat = axis_homed('x'), tall = axis_homed('z');
-    jog(x, y - 81, "arrow-up", NULL, flat ? "jog:Y:1" : NULL);
-    jog(x - 81, y, "arrow-left", NULL, flat ? "jog:X:-1" : NULL);
+    jog(x, y - 76, "arrow-up", NULL, flat ? "jog:Y:1" : NULL);
+    jog(x - 76, y, "arrow-left", NULL, flat ? "jog:X:-1" : NULL);
     jog(x, y, "house", "XY", "{\"action\":\"home\",\"axis\":\"XY\"}");
-    jog(x + 81, y, "arrow-right", NULL, flat ? "jog:X:1" : NULL);
-    jog(x, y + 81, "arrow-down", NULL, flat ? "jog:Y:-1" : NULL);
-    jog(z, y - 81, "arrow-up", NULL, tall ? "jog:Z:1" : NULL);
+    jog(x + 76, y, "arrow-right", NULL, flat ? "jog:X:1" : NULL);
+    jog(x, y + 76, "arrow-down", NULL, flat ? "jog:Y:-1" : NULL);
+    jog(z, y - 76, "arrow-up", NULL, tall ? "jog:Z:1" : NULL);
     jog(z, y, "house", "Z", "{\"action\":\"home\",\"axis\":\"Z\"}");
-    jog(z, y + 81, "arrow-down", NULL, tall ? "jog:Z:-1" : NULL);
+    jog(z, y + 76, "arrow-down", NULL, tall ? "jog:Z:-1" : NULL);
 
     look_card(GRID_RIGHT, GRID_BODY, GRID_RIGHT_WIDTH, 84);
     for (int i = 0; i < 3; i++) {
@@ -486,7 +487,7 @@ static bool move_page(void) {
     look_tile(enabled ? "motor-off" : "motor-on", enabled ? "Motors off" : "Motors on",
               GRID_RIGHT + 176, 280, 164, 84, "motor_toggle", TILE_PLAIN);
 
-    look_card(GRID_LEFT, GRID_ROW, GRID_WIDTH, GRID_ROW_HEIGHT);
+    lv_obj_t *steps_card = look_card(GRID_LEFT, GRID_ROW, GRID_WIDTH, GRID_ROW_HEIGHT);
     look_text(app.content, "mm", GRID_LEFT + 20, GRID_ROW + 34, 50, &font_ui_20, LOOK_GRAY,
               LV_TEXT_ALIGN_LEFT);
     double steps[] = {.1, 1, 10, 50, 100};
@@ -495,8 +496,7 @@ static bool move_page(void) {
         snprintf(caption, sizeof(caption), "%g", steps[i]);
         snprintf(action, sizeof(action), "step:%g", steps[i]);
         bool chosen = app.step == steps[i];
-        lv_obj_t *step = button(app.content, "", GRID_LEFT + 74 + i * 124, GRID_ROW + 12, 116, 68,
-                                action, chosen);
+        lv_obj_t *step = button(steps_card, "", 72 + i * 122, 12, 116, 68, action, chosen);
         lv_obj_set_style_border_width(step, 0, 0);
         lv_obj_set_style_radius(step, 11, 0);
         lv_obj_set_ext_click_area(step, 8);
@@ -732,10 +732,10 @@ static bool filament_page(void) {
     for (int i = 0; i < count; i++)
         filament_card(shown[i], i == count - 1 ? "E" : jstr(shown[i], "slot", ""),
                       left + i * span / count, (i + 1) * span / count - i * span / count - 12, top, GRID_BODY + GRID_BODY_HEIGHT,
-                      initializing, fitted() ? NULL : "edit_slot");
+                      initializing, fitted() || initializing ? NULL : "edit_slot");
     if (!fitted()) {
         /* Without a CFS, filament is loaded and unloaded by hand. */
-        look_action("pencil", "Edit", 2, 2, "edit_slot", TILE_MAIN);
+        look_action("pencil", "Edit", 2, 2, initializing ? NULL : "edit_slot", TILE_MAIN);
         return true;
     }
 
@@ -1179,6 +1179,10 @@ void look_refresh(void) {
             snprintf(value, sizeof(value), "%s%s", moving ? "→ " : "",
                      moving ? lv_label_get_text(app.position_targets[i]) : "");
             label_update(live.moving[i], value);
+            /* Two lines stand in the middle, three fill the field. */
+            lv_obj_t *row = lv_obj_get_parent(app.positions[i]);
+            lv_obj_set_y(row, moving ? 22 : 34);
+            lv_obj_set_y(lv_obj_get_child(lv_obj_get_parent(row), 1), moving ? 3 : 12);
         }
     }
     if (live.targets[0] && !live.bars[0]) {

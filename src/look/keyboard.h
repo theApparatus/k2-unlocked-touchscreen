@@ -145,7 +145,7 @@ static bool look_key_action(const char *action) {
 /* ---- Temperature ---- */
 
 static bool look_temperature(void) {
-    modal_frame(temp_title, 100, 40, 600, 400, false);
+    modal_frame(temp_title, 100, 53, 600, 374, false);
     static const double nozzle[] = {0, 140, 220, 250}, bed[] = {0, 35, 60, 90},
                         chamber[] = {0, 35, 45, 50, 60}, filament[] = {200, 220, 250, 280};
     const double *presets = temp_draft_editor                 ? filament

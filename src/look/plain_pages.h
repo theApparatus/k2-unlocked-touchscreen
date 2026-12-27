@@ -457,7 +457,7 @@ static bool timezone_page(void) {
     const char *current = S("platform.timezone");
     const char *selection = *app.timezone_draft ? app.timezone_draft : current;
     char now[240];
-    snprintf(now, sizeof(now), "%s", *current ? current : "Not available");
+    snprintf(now, sizeof(now), "Current: %s", *current ? current : "Not available");
     lv_obj_t *list = scroll_area(GRID_BODY, GRID_ROW - 8);
     lv_obj_set_pos(list, GRID_LEFT, GRID_BODY);
     lv_obj_set_width(list, GRID_WIDTH + 8);
@@ -468,7 +468,7 @@ static bool timezone_page(void) {
                    *label = jstr(zone, "label", ""), *name = jstr(zone, "name", label);
         bool selected = !strcmp(id, selection), active = !strcmp(id, current);
         if (active)
-            snprintf(now, sizeof(now), *label && *cities ? "%s\n%s" : "%s", name, label);
+            snprintf(now, sizeof(now), "Current: %s\n%s", name, label);
         char action[160], detail[200];
         snprintf(action, sizeof(action), "timezone_pick:%s", id);
         snprintf(detail, sizeof(detail), *cities ? "%s · %s" : "%s", label, cities);

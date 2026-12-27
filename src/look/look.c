@@ -337,6 +337,16 @@ static void fill(lv_obj_t *button, lv_color_t color) {
 void look_button(lv_obj_t *button, const char *action, bool selected) {
     fill(button, rgb(on_panel(button) ? LOOK_TILE : LOOK_PANEL));
     enlarge(button);
+    if (action && !strcmp(action, "update_check")) { /* It stands in the header. */
+        lv_obj_set_pos(button, GRID_WIDTH - 72, GRID_TOP + 4);
+        lv_obj_set_size(button, 68, 56);
+        lv_obj_set_ext_click_area(button, GRID_TOP);
+        lv_obj_set_style_border_width(button, 0, 0);
+        lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
+        lv_obj_add_flag(button, PLACED);
+        lv_obj_center(lv_obj_get_child(button, 0));
+    }
     lv_obj_set_style_outline_width(button, 0, 0);
     if (!selected || lv_obj_get_parent(button) == app.nav)
         return;
@@ -398,7 +408,8 @@ void look_scroll(lv_obj_t *area) {
     /* The original lists start and end at slightly different heights. */
     if (lv_obj_get_parent(area) == app.content) {
         int top = lv_obj_get_style_y(area, 0), bottom = top + lv_obj_get_style_height(area, 0);
-        top = top >= 77 && top < 100 ? GRID_BODY : top;
+        if (top >= 77 && (top - 77) % 96 < 23)
+            top = GRID_BODY + (top - 77) / 96 * 96;
         bottom = bottom > 440 ? HEIGHT - 12 : bottom > 366 && bottom < 392 ? GRID_ROW - 8 : bottom;
         lv_obj_set_y(area, top);
         lv_obj_set_height(area, bottom - top);
@@ -535,11 +546,9 @@ static lv_obj_t *strip_button(lv_obj_t *bar, int x, int width, const char *actio
 }
 
 bool look_header(const char *title) {
-    /* Lower than the tabs, because the original pages start right below. */
-    const int height = 60;
+    const int height = GRID_HEAD;
     lv_obj_t *bar = strip(height);
     lv_obj_t *back = strip_button(bar, 2, 64, "back");
-    lv_obj_set_y(back, 2);
     lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(back, LV_OPA_COVER, LV_STATE_PRESSED);
     look_symbol(back, "back", 32, 28, 34, LOOK_LIGHT);
@@ -866,13 +875,14 @@ bool look_status(const StatusScreen *screen) {
               &font_ui_30, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
 
     const int size = GRID_BODY_HEIGHT;
+    if (!screen->brush)
+        look_card(GRID_LEFT, GRID_BODY, size, size);
     bool located =
         location_picture(app.content, screen->place, GRID_LEFT, GRID_BODY, size, size, true);
     if (screen->brush) {
         look_card(GRID_LEFT, GRID_BODY, size, size);
         brush_picture(app.content, GRID_LEFT, GRID_BODY, size, screen->brush);
     } else if (!located) {
-        look_card(GRID_LEFT, GRID_BODY, size, size);
         /* The overlays belong to a 271 pixel picture at (-3, 71). */
         int left = GRID_LEFT + (size - 264) / 2 + 3, top = GRID_BODY + (size - 264) / 2 - 71;
         status_picture("status-printer-base", left - 3, top + 71, 264, 264);

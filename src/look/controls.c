@@ -498,6 +498,12 @@ void look_full_screen(const char *symbol, const char *title, const char *detail,
 static const char *dialog_icon(const char *title, bool critical) {
     if (strstr(title, "temperature") || strstr(title, "Temperature"))
         return "thermometer";
+    static const char *const subjects[][2] = {
+        {"position", "move"}, {"peed", "gauge"},          {"low", "droplets"}, {"offset", "offset"},
+        {"ackage", "package"}, {"K2 Unlocked ", "package"}, {"Show me", "mesh-center"}};
+    for (unsigned i = 0; i < sizeof(subjects) / sizeof(subjects[0]); i++)
+        if (strstr(title, subjects[i][0]))
+            return subjects[i][1];
     static const char *const problems[] = {"fail", "stopped", "rror",       "navailable",
                                            "not ",  "nvalid",  "ut of range", "attention"};
     for (unsigned i = 0; i < sizeof(problems) / sizeof(problems[0]); i++)

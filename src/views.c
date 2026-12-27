@@ -1603,7 +1603,7 @@ static lv_obj_t *list_action(lv_obj_t *list, const char *name, int x, int y, con
 }
 enum {
     BROWSER_PULL_DISTANCE = 20,
-    BROWSER_LIST_TOP = 90,
+    BROWSER_LIST_TOP = look_on() ? 88 : 90,
     BROWSER_LIST_BOTTOM = 470,
     BROWSER_ROW_WIDTH = 673,
     BROWSER_ROW_HEIGHT = 78,
