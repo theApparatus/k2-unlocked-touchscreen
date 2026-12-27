@@ -414,10 +414,12 @@ lv_obj_t *look_bottom_button(lv_obj_t *parent, const char *label, int y, int hei
 
 /* Everything centered on one panel. Without an icon it shows that it waits. */
 static void message_panel(const char *symbol, const char *title, const char *detail, bool tiles) {
-    const int height = tiles ? GRID_BODY_HEIGHT : GRID_FULL_HEIGHT;
+    /* Without a title above it the panel starts at the top. */
+    const int top = guided() || lv_obj_get_child_cnt(app.content) ? GRID_BODY : GRID_TOP;
+    const int height = (tiles ? GRID_BODY_HEIGHT : GRID_FULL_HEIGHT) + GRID_BODY - top;
     const int full = guided() ? WIZARD_WIDTH : GRID_WIDTH, width = full - 80;
     const int left = (guided() ? WIZARD_LEFT : GRID_LEFT) - origin();
-    lv_obj_t *card = look_card(left, GRID_BODY, full, height);
+    lv_obj_t *card = look_card(left, top, full, height);
     const lv_font_t *font = &font_ui_22;
     int room = height - 72 - 18 - font_ui_28.line_height - 10 - 32;
     if (height_of(detail, font, width) > room)
@@ -458,6 +460,9 @@ void look_spinner(lv_obj_t *parent, int center_x, int center_y, int size) {
 
 bool look_message(const char *title, const char *detail, const char *label, const char *action) {
     message_panel(page_icon(), title, detail, label != NULL);
+    /* "Back to print" leads to Home, also when nothing prints. */
+    if (label && same(action, "route:home") && !app.printing && !app.paused)
+        label = "Home";
     if (label)
         look_bottom_button(app.content, label, GRID_ROW, 64, action, true);
     return true;
@@ -469,6 +474,24 @@ bool look_question(const char *title, const char *detail, const char *left, cons
     look_bottom_button(app.content, left, GRID_ROW, 64, left_action, false);
     look_bottom_button(app.content, right, GRID_ROW, 64, right_action, true);
     return true;
+}
+
+/* A list without entries says so in its middle. */
+bool look_empty(lv_obj_t *list, const char *words) {
+    lv_obj_t *label = text(list, words, 0, 0, LV_PCT(100), &font_ui_24, true);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(label, LV_ALIGN_CENTER, 0, 0);
+    return true;
+}
+
+/* The answers "Cancel" and "Continue" to "Cancel this print?" can be mixed up. */
+void look_stop_question(void) {
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(app.body); i++) {
+        lv_obj_t *answer = lv_obj_get_child(app.body, i);
+        const char *action = lv_obj_get_user_data(answer);
+        if (action && same(action, "confirmed"))
+            lv_label_set_text(lv_obj_get_child(answer, 0), "Stop print");
+    }
 }
 
 bool look_waiting(const char *title, const char *detail) {
@@ -614,9 +637,10 @@ bool look_number_pad(lv_obj_t **value, lv_obj_t **set) {
               0, 14, 288, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     char words[60];
     snprintf(words, sizeof(words), "%s %s", app.number_text,
-             offset || position ? "mm"
-             : heat             ? "°C"
-                                : "%");
+             offset || position                 ? "mm"
+             : heat                             ? "°C"
+             : same(app.number_key, "z_offset") ? "mm"
+                                                : "%");
     *value = look_text(window, words, 0, 48, 288, &font_ui_36, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
     if (!offset) {
         snprintf(words, sizeof(words), "%g – %g", app.number_min, app.number_max);

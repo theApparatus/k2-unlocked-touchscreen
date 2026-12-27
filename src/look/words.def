@@ -46,6 +46,9 @@ SAY("Trying to reconnect…", "Reconnecting…")
 SAY("Please wait…", "Working…")
 
 /* Prints */
+SAY("Cancel this print?", "Stop this print? It cannot be resumed afterward.")
+SAY("Cancelling adjustment", "Canceling adjustment")
+SAY("No finalized timelapses", "No time-lapse videos")
 SAY_PART("Oh-oh… It looks like filament isn't extruding as expected. Check whether the nozzle or "
          "extruder is blocked.",
          "Filament isn't extruding as expected. Check whether the nozzle or extruder is blocked.")

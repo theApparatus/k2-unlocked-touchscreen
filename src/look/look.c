@@ -334,6 +334,30 @@ static void fill(lv_obj_t *button, lv_color_t color) {
                                   LV_STATE_PRESSED);
 }
 
+/* The words of a light button follow its lock: dark on the light fill, light on
+ * the dark one it has while locked. */
+void look_blocked(lv_obj_t *button) {
+    lv_style_value_t locked;
+    if (lv_obj_get_local_style_prop(button, LV_STYLE_BG_COLOR, &locked,
+                                    LV_PART_MAIN | LV_STATE_DISABLED) != LV_RES_OK)
+        return;
+    lv_color_t ink = rgb(lv_obj_has_state(button, LV_STATE_DISABLED) ? LOOK_LIGHT : LOOK_BACK);
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(button); i++) {
+        lv_obj_t *child = lv_obj_get_child(button, i);
+        lv_color_t now = lv_obj_check_type(child, &lv_img_class)
+                             ? lv_obj_get_style_img_recolor(child, 0)
+                             : lv_obj_get_style_text_color(child, 0);
+        if (now.full != ink.full)
+            recolor(child, ink);
+    }
+}
+
+/* Words at the right end of a page's title. */
+void look_header_note(lv_obj_t *label) {
+    lv_obj_add_flag(label, PLACED);
+    lv_obj_set_x(label, GRID_WIDTH - 20 - lv_obj_get_style_width(label, 0));
+}
+
 void look_button(lv_obj_t *button, const char *action, bool selected) {
     fill(button, rgb(on_panel(button) ? LOOK_TILE : LOOK_PANEL));
     enlarge(button);

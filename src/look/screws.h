@@ -63,18 +63,28 @@ static void screw_preparation(void) {
 }
 
 /* Called by status_view() for each of its steps, and then to finish. */
+/* The bar under the steps shows how many of them are done. */
+static int screw_steps_done, screw_steps_count;
+
 static void screw_step(int row, int count, const char *label, const char *state) {
-    if (!row)
+    if (!row) {
+        screw_steps_done = 0;
         screw_status_panel = look_card(WIZARD_LEFT, GRID_BODY, WIZARD_WIDTH, GRID_BODY_HEIGHT);
+    }
+    screw_steps_count = count;
+    screw_steps_done += !strcmp(state, "done");
     int height = LV_MIN(56, 236 / count);
     look_step(screw_status_panel, 8 + row * height, height, label, state);
 }
 
 static void screw_steps_end(const char *soak) {
-    w.busy = box(screw_status_panel, 24, GRID_BODY_HEIGHT - 26, WIZARD_WIDTH - 48, 10, false);
+    const int full = WIZARD_WIDTH - 48, y = GRID_BODY_HEIGHT - 26;
+    look_bar(screw_status_panel, 24, y, full, 0);
+    w.busy = box(screw_status_panel, 24, y,
+                 LV_MAX(12, full * screw_steps_done / LV_MAX(1, screw_steps_count)), 12, false);
     lv_obj_set_style_bg_color(w.busy, app.accent, 0);
     lv_obj_set_style_border_width(w.busy, 0, 0);
-    lv_obj_set_style_radius(w.busy, 5, 0);
+    lv_obj_set_style_radius(w.busy, 6, 0);
     if (soak)
         look_steps_remark("pending", soak);
 }

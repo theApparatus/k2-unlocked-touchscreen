@@ -113,8 +113,7 @@ static void setup_network(void) {
         y += LOOK_ROW + GRID_GAP;
     }
     if (!y)
-        look_text(list, "No Wi-Fi networks found", 0, 110, WIZARD_WIDTH, &font_ui_24, LOOK_GRAY,
-                  LV_TEXT_ALIGN_CENTER);
+        look_empty(list, "No Wi-Fi networks found");
     setup_tiles("first_run:network_back", wifi_connected ? "Continue" : "Skip",
                 "first_run:features");
 }

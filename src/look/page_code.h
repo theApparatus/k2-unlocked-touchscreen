@@ -7,7 +7,8 @@
 /* Labels that follow live values. look_reset() forgets them with the page. */
 static struct {
     lv_obj_t *time, *fan, *goals[3], *targets[3], *bars[3], *moving[3];
-    char colors[256];
+    bool ready;
+    char colors[256], activity[40];
 } live;
 static int list_scroll;
 
@@ -98,8 +99,30 @@ static void home_progress(void) {
     app.progress = look_bar(status, 20, 124, 300, 0);
 }
 
-static void home_ready(void) {
+/* What keeps the printer from being "Ready" although a file may be opened. */
+static const char *home_activity(void) {
+    if (presentation_policy()->stage == PRESENTATION_MOTORS)
+        return "Initializing motors";
+    if (nozzle_brush_active())
+        return "Cleaning nozzle";
+    static const char *const names[][2] = {{"home", "Homing"},
+                                           {"calibrate", "Calibrating"},
+                                           {"calibration_result", "Saving calibration"},
+                                           {"load", "Loading filament"},
+                                           {"unload", "Unloading filament"},
+                                           {"release", "Releasing filament"},
+                                           {"release_rest", "Releasing filament"},
+                                           {"rfid_refresh", "Reading RFID"}};
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (active_operation(names[i][0]))
+            return names[i][1];
+    return "";
+}
+
+static void home_ready(bool printed) {
     lv_obj_t *card = look_card(GRID_RIGHT, GRID_TOP, GRID_RIGHT_WIDTH, 152);
+    const char *activity = home_activity(), *state = S("status.print_stats.state");
+    snprintf(live.activity, sizeof(live.activity), "%s", activity);
     const PresentationPolicy *policy = presentation_policy();
     const char *blocked = ui_control_reason("open_files");
     if (*blocked) {
@@ -113,10 +136,30 @@ static void home_ready(void) {
         lv_obj_align(reason, LV_ALIGN_LEFT_MID, warning ? 88 : 20, 0);
         return;
     }
-    int width = lv_txt_get_width("Ready", 5, &font_look_60, 0, LV_TEXT_FLAG_NONE);
+    if (*activity) {
+        lv_obj_t *line = text(card, activity, 0, 0, 300, &font_ui_30, false);
+        lv_obj_set_style_text_align(line, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(line, LV_ALIGN_CENTER, 0, 0);
+        return;
+    }
+    /* How the last print ended, until the next one or a restart. */
+    const char *words = "Ready", *symbol = "check";
+    int size = 46;
+    if (printed && !strcmp(state, "complete"))
+        words = "Finished";
+    else if (printed && !strcmp(state, "cancelled")) {
+        words = "Stopped";
+        symbol = "square";
+        size = 38;
+    } else if (printed && !strcmp(state, "error")) {
+        words = "Failed";
+        symbol = "warning";
+        size = 40;
+    }
+    int width = lv_txt_get_width(words, strlen(words), &font_look_60, 0, LV_TEXT_FLAG_NONE);
     int left = (GRID_RIGHT_WIDTH - 60 - width) / 2;
-    look_symbol(card, "check", left + 23, 78, 46, LOOK_LIGHT);
-    look_text(card, "Ready", left + 60, (152 - font_look_60.line_height) / 2, width + 4,
+    look_symbol(card, symbol, left + 23, 78, size, LOOK_LIGHT);
+    look_text(card, words, left + 60, (152 - font_look_60.line_height) / 2, width + 4,
               &font_look_60, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
 }
 
@@ -274,7 +317,8 @@ bool look_home(void) {
             home_model(S("platform.thumbnail"), title, false);
         else
             home_printer();
-        home_ready();
+        home_ready(*title != 0);
+        live.ready = true;
     }
     home_readings(176, 88);
     home_filament(276, 88);
@@ -483,7 +527,7 @@ static bool move_page(void) {
                 locked_badge(tile, 82, 18);
         }
     }
-    look_tile("bed-mesh", "Bed map", GRID_RIGHT, 280, 164, 84,
+    look_tile("bed-mesh", "Bed mesh", GRID_RIGHT, 280, 164, 84,
               has("settings.bed_mesh") ? "route:mesh" : NULL, TILE_PLAIN);
     bool enabled = motors_locked();
     look_tile(enabled ? "motor-off" : "motor-on", enabled ? "Motors off" : "Motors on",
@@ -943,6 +987,7 @@ static void file_selected(void) {
                                 GRID_ROW_HEIGHT, open ? "review_mapping" : NULL, TILE_MAIN);
     if (reading || missing || printing)
         lv_obj_add_state(start, LV_STATE_DISABLED);
+    look_blocked(start);
 }
 
 /* The list keeps its place when a file is chosen. */
@@ -1158,6 +1203,8 @@ void look_refresh(void) {
         if (strcmp(now, live.colors))
             app.dirty = true;
     }
+    if (live.ready && strcmp(live.activity, home_activity()))
+        app.dirty = true;
     if (live.fan) {
         snprintf(value, sizeof(value), "%.0f%%", round(N("status.fan.speed") * 100));
         label_update(live.fan, value);

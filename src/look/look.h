@@ -82,6 +82,10 @@ void look_box(lv_obj_t *object, bool selected);
 void look_button(lv_obj_t *button, const char *action, bool selected);
 lv_color_t look_ink(lv_obj_t *parent, lv_color_t color);
 bool look_icon_path(char *path, size_t size, const char *name, int pixels);
+void look_blocked(lv_obj_t *button);
+void look_header_note(lv_obj_t *label);
+bool look_empty(lv_obj_t *list, const char *words);
+void look_stop_question(void);
 void look_toggle(lv_obj_t *track, lv_obj_t *thumb, bool enabled);
 void look_segment(lv_obj_t *track, int chosen, bool available);
 void look_solid(lv_obj_t *object);
@@ -177,6 +181,10 @@ enum { look_cover_lift = 0 };
 #define look_choices(parent, y, title, options, count) false
 #define look_bottom_button(parent, label, y, height, action, selected) NULL
 #define look_message(title, detail, label, action) false
+#define look_blocked(button) look_nothing()
+#define look_header_note(label) look_nothing()
+#define look_empty(list, words) false
+#define look_stop_question() look_nothing()
 #define look_question(title, detail, left, left_action, right, right_action) false
 #define look_waiting(title, detail) false
 #define look_modal(frame, label, title, critical) look_nothing()

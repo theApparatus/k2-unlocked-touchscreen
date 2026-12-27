@@ -10,6 +10,7 @@ typedef struct {
     double left, right, front, back;
     int number;
     bool skipped, current, chosen;
+    bool pending; /* Accepted, but the printer has not left anything out yet */
 } Part;
 
 /* An object as drawn, in pixels of the picture. */
@@ -63,6 +64,8 @@ static int by_side(const void *a, const void *b) {
 static int skip_parts(Part **list) {
     const cJSON *all = J("status.exclude_object.objects"), *object;
     const cJSON *skipped = J("status.exclude_object.excluded_objects");
+    /* Newer drivers also say which objects have really been left out. */
+    const cJSON *left_out = J("status.exclude_object.skipped_objects");
     int size = cJSON_GetArraySize(all), count = 0;
     Part *parts = *list = calloc(size + 1, sizeof(Part));
     if (!parts)
@@ -87,6 +90,7 @@ static int skip_parts(Part **list) {
             part->back = fmax(part->back, y);
         }
         part->skipped = listed(skipped, name);
+        part->pending = part->skipped && cJSON_IsArray(left_out) && !listed(left_out, name);
         part->current = !strcmp(S("status.exclude_object.current_object"), name);
         part->chosen = !part->skipped && listed(app.object_selection, name);
     }
@@ -469,7 +473,10 @@ static void skip_list(const Part *parts, int count) {
         if (part->chosen)
             chosen = i;
         unsigned ink = part->skipped ? LOOK_GRAY : LOOK_LIGHT;
-        const char *note = part->skipped ? "Skipped" : part->current ? "Printing now" : NULL;
+        const char *note = part->pending   ? "Skips from its next layer"
+                           : part->skipped ? "Skipped"
+                           : part->current ? "Printing now"
+                                           : NULL;
         look_text(row, number, 4, (height - font_ui_30.line_height) / 2, 58, &font_ui_30, ink,
                   LV_TEXT_ALIGN_CENTER);
         look_text(row, name, 68, note ? 12 : (height - font_ui_24.line_height) / 2,
@@ -478,7 +485,7 @@ static void skip_list(const Part *parts, int count) {
             lv_color_t shade = lv_color_hex(part->chosen ? LOOK_TILE : LOOK_GRAY);
             if (part->current && !part->skipped)
                 icon(row, "nozzle", 68, 46, 22, shade);
-            lv_obj_t *label = look_text(row, note, part->skipped ? 68 : 96, 44, 160, &font_ui_18,
+            lv_obj_t *label = look_text(row, note, part->skipped ? 68 : 96, 44, 212, &font_ui_18,
                                         LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
             lv_obj_set_style_text_color(label, shade, 0);
         }

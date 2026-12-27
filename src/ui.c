@@ -332,6 +332,7 @@ static void sync_availability(lv_obj_t *object) {
             lv_obj_clear_state(object, LV_STATE_DISABLED | LV_STATE_USER_1);
             lv_obj_set_style_opa(object, 255, 0);
         }
+        look_blocked(object);
     }
     for (unsigned i = 0; i < lv_obj_get_child_cnt(object); i++)
         sync_availability(lv_obj_get_child(object, i));
@@ -1063,7 +1064,8 @@ static void number_draw(void) {
         : !strcmp(app.number_kind, "temperature") || !strcmp(app.number_kind, "draft") ||
                 !strcmp(app.number_kind, "screw_temperature")
             ? "°C"
-            : "%";
+        : !strcmp(app.number_key, "z_offset") ? "mm"
+                                              : "%";
     lv_obj_t *hint = text(window,
                           !strcmp(app.number_kind, "hardware_offset") ? "Coil offset"
                           : !strcmp(app.number_kind, "position")      ? "Position"
@@ -1191,7 +1193,8 @@ static void number_key(const char *key) {
              : !strcmp(app.number_kind, "temperature") || !strcmp(app.number_kind, "draft") ||
                      !strcmp(app.number_kind, "screw_temperature")
                  ? "°C"
-                 : "%");
+             : !strcmp(app.number_key, "z_offset") ? "mm"
+                                                   : "%");
     lv_label_set_text(number_label, shown);
     number_validate();
 }

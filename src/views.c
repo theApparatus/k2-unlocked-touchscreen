@@ -1950,7 +1950,8 @@ static void files_view(bool recording) {
     }
     if (!y && !loading && !*error) {
         const char *empty = recording ? "No finalized timelapses" : "No print files";
-        text(list, empty, 14, 40, 620, &font_ui_20, true);
+        if (!look_empty(list, empty))
+            text(list, empty, 14, 40, 620, &font_ui_20, true);
     }
 }
 
@@ -2557,9 +2558,9 @@ static void wifi_networks(void) {
         free(json);
         y += SETTINGS_ROW_PITCH;
     }
-    if (!y)
-        text(list, B("wifi.busy") ? "Scanning available networks…" : "No networks found", 20, 60,
-             620, &font_ui_20, true);
+    const char *none = B("wifi.busy") ? "Scanning available networks…" : "No networks found";
+    if (!y && !look_empty(list, none))
+        text(list, none, 20, 60, 620, &font_ui_20, true);
     footer(NULL, NULL, "Scan again", "scan_wifi");
 }
 static void storage_view(void) {
@@ -2788,6 +2789,7 @@ static void update_view(void) {
                                                           : "";
         lv_obj_t *label = text(app.content, status, 436, 30, 238, &font_ui_18, true);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_RIGHT, 0);
+        look_header_note(label);
     }
     lv_obj_t *list = scroll_area(88, 470);
     bool packages_offline = B("software.packages_offline");
@@ -3171,6 +3173,7 @@ static void software_overlay(void) {
             lv_obj_add_state(app.update_install, LV_STATE_DISABLED);
         else
             lv_obj_clear_state(app.update_install, LV_STATE_DISABLED);
+        look_blocked(app.update_install);
         label_update(app.update_install_status, reason);
     }
     if (!app.overlay && app.software_waiting && !B("software_pending") &&
@@ -4094,6 +4097,7 @@ void views_action(const char *a) {
         if (!strcmp(a, "failed_print_cancel")) {
             char *command = encode(r);
             ui_confirm("Cancel this print?", command);
+            look_stop_question();
             free(command);
         } else
             ui_send(r);

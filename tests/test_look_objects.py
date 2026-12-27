@@ -92,6 +92,22 @@ class SkipObjects(unittest.TestCase):
         self.assertEqual(self.commands(printing(FOUR, skipped="D"),
                                        ["skip_pick:1", "exclude", "skip_confirm"]), [])
 
+    def test_an_accepted_object_is_pending_until_the_driver_leaves_it_out(self):
+        def picture(**extra):
+            data = printing(FOUR, skipped="D")
+            data["status"]["exclude_object"].update(extra)
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)
+                (path / "data.json").write_text(json.dumps(data))
+                subprocess.run([str(BINARY), "--assets", str(ROOT / "assets/generated"), "--fixture",
+                                str(path / "data.json"), "--page", "objects", "--snapshot",
+                                str(path / "screen.ppm")], check=True, capture_output=True, timeout=20)
+                return (path / "screen.ppm").read_bytes()
+
+        older, pending, done = picture(), picture(skipped_objects=[]), picture(skipped_objects=["D"])
+        self.assertEqual(older, done)
+        self.assertNotEqual(pending, done)
+
     def test_done_only_when_the_printer_lists_it(self):
         steps = ["skip_pick:1", "exclude", "skip_confirm"]
         accepted = printing(FOUR)

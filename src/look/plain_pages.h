@@ -334,7 +334,7 @@ static bool materials_page(void) {
         shown++;
     }
     if (!shown)
-        text(list, "No matching materials", 20, 30, 600, &font_ui_22, true);
+        look_empty(list, "No matching materials");
     return true;
 }
 

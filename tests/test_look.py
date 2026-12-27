@@ -118,14 +118,14 @@ ORIGINALS = {
     "src/ui.c": """finish_object_skip box text icon make_button row settings_item_base settings_item_toggle
         settings_item_selector settings_item_help settings_item_at settings_submenu_pair settings_choices
         ui_header footer scroll_area center_message presentation_dialog tab_row ui_file_tabs modal_frame
-        modal_message number_draw navigation printer_status_view ui_render""",
+        modal_message number_draw number_key sync_availability navigation printer_status_view ui_render""",
     "src/views.c": """colour home_cfs home_spool view_home views_refresh heat_view move_view
         filament_view draw_reel_face filament_reel filament_material_label files_view file_view
         browser_row_create browser_row_content browser_row_bind browser_row_update mapping_view
         mapping_ready display_view objects_view plate_event preview_placeholder views_render
         page_progress edit_view materials_view colors_view tune_view calibration_view mapping_pick
         refill_view refill_group refill_sequence timezone_view history_view software_inventory
-        temperature_sheet keyboard_draw software_details review_packages""",
+        wifi_networks update_view software_overlay temperature_sheet keyboard_draw software_details review_packages""",
     "src/print_head.c": "cover_note",
     "src/mesh.c": "mesh_view bump_button",
     "src/parts.c": "parts_view group_tabs name_tag",
