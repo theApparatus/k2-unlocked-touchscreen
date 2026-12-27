@@ -108,6 +108,10 @@ bool look_question(const char *title, const char *detail, const char *left, cons
 bool look_waiting(const char *title, const char *detail);
 void look_modal(lv_obj_t *frame, lv_obj_t *label, const char *title, bool critical);
 bool look_modal_message(const char *message);
+void look_modal_note(lv_obj_t *note, lv_obj_t *button);
+void look_notes(lv_obj_t *page);
+void look_modal_label(lv_obj_t *label);
+void look_refresh_row(lv_obj_t *row);
 bool look_number_pad(lv_obj_t **value, lv_obj_t **set);
 const char *look_visible_page(const char *route);
 void look_nav(void);
@@ -185,6 +189,10 @@ enum { look_cover_lift = 0 };
 #define look_header_note(label) look_nothing()
 #define look_empty(list, words) false
 #define look_stop_question() look_nothing()
+#define look_modal_note(note, button) look_nothing()
+#define look_notes(page) look_nothing()
+#define look_modal_label(label) look_nothing()
+#define look_refresh_row(row) look_nothing()
 #define look_question(title, detail, left, left_action, right, right_action) false
 #define look_waiting(title, detail) false
 #define look_modal(frame, label, title, critical) look_nothing()

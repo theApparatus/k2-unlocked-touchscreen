@@ -776,14 +776,18 @@ static bool filament_page(void) {
     int top = boxes > 1 ? GRID_BODY + 72 : GRID_BODY;
     /* Full width: the cards differ by at most one pixel. */
     const int span = count > 1 ? GRID_WIDTH + 12 : width + 12;
+    const char *by_hand = slot_locked_for_print("E") ? "rfid_details" : "edit_slot";
     for (int i = 0; i < count; i++)
         filament_card(shown[i], i == count - 1 ? "E" : jstr(shown[i], "slot", ""),
                       left + i * span / count, (i + 1) * span / count - i * span / count - 12, top,
                       GRID_BODY + GRID_BODY_HEIGHT, initializing,
-                      fitted() || initializing ? NULL : "edit_slot");
+                      fitted() || initializing ? NULL : by_hand);
     if (!fitted()) {
         /* Without a CFS, filament is loaded and unloaded by hand. */
-        look_action("pencil", "Edit", 2, 2, initializing ? NULL : "edit_slot", TILE_MAIN);
+        if (error)
+            look_remark(error);
+        look_action("pencil", slot_locked_for_print("E") ? "Details" : "Edit", 2, 2,
+                    initializing ? NULL : by_hand, TILE_MAIN);
         return true;
     }
 

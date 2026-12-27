@@ -63,6 +63,7 @@ SAY("This G-code does not contain selectable object contours.",
 SAY("Probe the bed to create your first mesh.", "Probe the bed to create the first mesh.")
 
 /* Filament */
+SAY("Choose the material and colour.", "Choose the material and color.")
 SAY_PART("Has Unload failed already? Then choose Release filament.",
          "If Unload has already failed, choose Release filament.")
 SAY("Filament stuck? Use this if Unload fails", "For stuck filament, if Unload fails")

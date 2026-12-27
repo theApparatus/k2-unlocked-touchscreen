@@ -610,11 +610,16 @@ bool look_command(const char *action) {
         cJSON *r = request("exclude");
         cJSON_AddItemToObject(r, "names", cJSON_Duplicate(app.object_selection, true));
         cJSON_AddBoolToObject(r, "confirm", true);
-        snprintf(skip.waiting, sizeof(skip.waiting), "%s", name->valuestring);
         skip.accepted = 0;
         skip.asking = false;
         app.dirty = true;
-        ui_send(r);
+        /* Nothing answers a request that is not sent. */
+        char *command = encode(r);
+        if (presentation_allows_command("exclude", "") && !*ui_control_reason(command)) {
+            snprintf(skip.waiting, sizeof(skip.waiting), "%s", name->valuestring);
+            ui_command(command);
+        }
+        free(command);
     } else
         return false;
     return true;
@@ -626,8 +631,12 @@ void look_result(const cJSON *result) {
         return;
     if (jbool(result, "success", false))
         skip.accepted = LV_MAX(lv_tick_get(), 1);
-    else
+    else {
         skip.waiting[0] = 0;
+        /* A request that was never tried has no message of its own. */
+        if (jbool(result, "rejected", false))
+            ui_notice("Object not skipped", jstr(result, "error", "Printer unavailable"));
+    }
     app.dirty = true;
 }
 
@@ -654,6 +663,8 @@ static void skip_reset(void) {
     if (skip.list)
         skip.scroll = lv_obj_get_scroll_y(skip.list);
     skip.list = NULL;
+    if (!app.service_link) /* The answer is lost with the service. */
+        skip.waiting[0] = 0;
     if (strcmp(app.route, "objects")) {
         skip.asking = false;
         skip.scroll = 0;

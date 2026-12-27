@@ -137,6 +137,14 @@ class SkipObjects(unittest.TestCase):
             "skip_pick:1", "exclude", "skip_confirm", {"snapshot": refused}])[0])
         self.assertTrue(found["skip_pick:1"])
 
+    def test_a_request_that_was_never_tried_unlocks_the_page_and_says_why(self):
+        refused = printing(FOUR)
+        refused["results"] = [{"id": 901, "action": "exclude", "success": False, "rejected": True,
+                               "error": "Wait for the current operation to finish"}]
+        steps = ["skip_pick:1", "exclude", "skip_confirm", {"snapshot": refused}]
+        self.assertIn("close", controls(render("objects", printing(FOUR), steps)[0]))
+        self.assertTrue(controls(render("objects", printing(FOUR), [*steps, "close"])[0])["skip_pick:1"])
+
     def test_many_and_odd_objects(self):
         many = [(f"PART_{i}", square(20 + i % 15 * 20, 20 + i // 15 * 20, 6, 6))
                 for i in range(150)]

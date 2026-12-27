@@ -209,6 +209,8 @@ add(F, "Filament, four CFS units", "multi-cfs", "filament")
 add(F, "Filament, no CFS", "no-cfs", "filament")
 add(F, "Filament, no CFS, saved spool", "no-cfs", "filament", change={"slots": [
     {"slot": "E", "loaded": False, "type": "PETG", "color": "1E88E5", "name": "Demo PETG"}]})
+add(F, "Filament, no CFS, during a print", "no-cfs", "filament", change={"status/print_stats/state": "printing"})
+add(F, "Filament, no CFS, CFS startup error", "no-cfs", "filament", change=CFS_ERROR)
 add(F, "Filament, CFS starting", page="filament", change=WAITING)
 add(F, "Filament, CFS startup error", page="filament", change=CFS_ERROR)
 add(F, "Filament, old CFS error, manual use allowed", page="filament",
@@ -238,12 +240,16 @@ add(F, "Choose color, one chosen", page="filament", do=["edit_slot", "route:colo
 # ---- Files ----
 add("Files", "Files", page="files")
 add("Files", "Files, none", page="files", change={"files": []})
+add("Files", "Files, refresh failed", page="files", change={"files_refresh": {"busy": False, "error": "Printer files could not be read. Check the connection."}})
+PULL = [{"queue_touch": [620, 130 + 12 * i, 1]} for i in range(18)]
+add("Files", "Files, pulled down", page="files", do=PULL)
 add("Files", "Files, during a print", "printing", "files")
 add("Files", "File chosen", page="file")
 add("Files", "File chosen, being read", "file-reading", "file")
 add("Files", "File chosen, no picture", "file-no-preview", "file")
 add("Files", "File chosen, during a print", "printing", "file")
 add("Files", "Videos", page="recordings")
+add("Files", "Videos, being refreshed", page="recordings", do=[{"queue_touch": [450, 130 + 12 * i, i < 18]} for i in range(19)])
 add("Files", "Videos, none", page="recordings", change={"platform/recordings": []})
 CHOSEN = ["review_mapping"]
 add("Files", "Print start", "mapping", "file", CHOSEN)
@@ -345,6 +351,7 @@ add(S, "Print Watch", page="print_watch", change={
 add(S, "Creality Bridge", "bridge-switches")
 add(S, "Creality Bridge, not registered", "bridge-register")
 add(S, "Creality Bridge, registered", "bridge-registered")
+add(S, "Creality Bridge, error", "bridge-registered", change={"software_controls/bridge/error": "Creality Bridge could not reach the service. Check the network and try again."})
 add(S, "Creality Bridge, off", page="creality_bridge", change={"software_controls/bridge": {
     "available": True, "enabled": False, "running": False, "registration": {}}})
 add(S, "Hardware", page="hardware")
@@ -439,6 +446,8 @@ add(Q, "Update available", "software-notification")
 add(Q, "Update details", "software-release")
 add(Q, "Update details, one part", "software-release", do=["update_section:1"])
 add(Q, "Update question", "software-release", do=["update_install"])
+BUSY = Snap({"status/print_stats/state": "printing"})
+add(Q, "Update question, printer busy", "software-release", None, ["update_install", BUSY])
 add(Q, "Update question, filament loaded", "software-release", do=["update_install"], change=LOADED)
 add(Q, "Package updates, list", page="update", do=["update_review"], change=PACKAGES)
 add(Q, "Package updates, one package", page="update", do=["update_review", "update_section:0"], change=PACKAGES)
@@ -527,19 +536,25 @@ def changed(data, change):
     return data
 
 
-def draw(screen, builds, geometry=None):
-    """The picture, or why there is none."""
-    from PIL import Image
-    binary = builds["bed" if screen["bed"] else "host"] / "k2-unlocked-screen"
-    if not binary.exists():
-        return f"needs {binary}"
+def prepare(screen):
+    """The page, the printer's data and the steps that lead to a screen."""
     known = screen["case"] in available_cases()
     case = (preview_case if known else preview_scenario)(screen["case"])
     preview = case.get("preview", {})
     data = changed(case, screen["change"])
     page = screen["page"] or preview.get("page", "home")
     steps = list(preview.get("actions", [])) if not screen["page"] or page == preview.get("page") else []
-    steps += [{"snapshot": changed(data, step)} if isinstance(step, Snap) else step for step in screen["do"]]
+    return page, data, steps + [
+        {"snapshot": changed(data, step)} if isinstance(step, Snap) else step for step in screen["do"]]
+
+
+def draw(screen, builds, geometry=None):
+    """The picture, or why there is none."""
+    from PIL import Image
+    binary = builds["bed" if screen["bed"] else "host"] / "k2-unlocked-screen"
+    if not binary.exists():
+        return f"needs {binary}"
+    page, data, steps = prepare(screen)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory)
 

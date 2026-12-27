@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "developer-tools"))
 import action_policy  # noqa: E402
+import screens  # noqa: E402
 from demo_snapshot import available_cases, preview_case  # noqa: E402
 from screen_look import BINARY, NEW_LOOK  # noqa: E402
 
@@ -88,6 +89,13 @@ def scenes():
         data = preview_case(name)
         preview = data.get("preview", {})
         yield f"demo {name}", preview.get("page", "home"), data, preview.get("actions", [])
+    for screen in screens.SCREENS:
+        page, data, actions = screens.prepare(screen)
+        # What depends on the new pages themselves has its own tests.
+        own = any(isinstance(step, dict) and not step.keys() <= {"snapshot", "advance_ms"} or
+                  isinstance(step, str) and step.startswith(("skip_", "SHOW", "key_symbols")) for step in actions)
+        if not screen["bed"] and not own:
+            yield f"screen {screen['group']}: {screen['name']}", page, data, actions
 
 
 def render(page, data, actions):
@@ -163,6 +171,8 @@ def allowed(page, printing, missing, extra):
     if page in ("materials", "colors", "printer_status"):  # The header leads back.
         missing -= {"route:edit"}
         extra -= {"back"}
+    if page == "filament":  # Without a CFS, the spool holder's card stays a card while locked.
+        extra -= {"slot:E"}
     if page == "objects":  # A numbered list, and a picture that always fits, instead of zooming.
         extra = {action for action in extra if not action.startswith("skip_pick:")}
         missing -= {"zoom:in", "zoom:out", "zoom:fit"}
@@ -198,6 +208,8 @@ class Look(unittest.TestCase):
                     if page == "files" and any(isinstance(step, str)
                                                and step.startswith("file_open:") for step in actions):
                         shown = "file"
+                    if "route:materials" in actions:
+                        shown = "materials"
                     missing, extra = allowed(shown, state in ("printing", "paused"), missing, extra)
                 self.assertEqual((sorted(missing), sorted(extra)), ([], []))
                 self.assertEqual({key: after[key] for key in after if key in before},
@@ -225,6 +237,28 @@ class Look(unittest.TestCase):
         items, _ = render("files", data, [*scroll, {"tap": [x + width // 2, y + height // 2]}])
         self.assertTrue(any(item["action"].startswith("file_delete:") for item in items))
         self.assertEqual(rows(items), before)
+
+    @unittest.skipUnless(NEW_LOOK, "For the new look")
+    def test_an_old_place_in_the_list_does_not_come_back_with_a_file(self):
+        data = states()["idle"]
+        data["files"] = [{"path": f"part-{i:02}.gcode"} for i in range(40)]
+
+        def drag(start, end):
+            step = 20 if end > start else -20
+            return [*[{"queue_touch": [600, y, True]} for y in range(start, end, step)],
+                    {"queue_touch": [600, end, False]}, *[{"advance_ms": 400}] * 4]
+
+        down, up = drag(430, 130), drag(130, 430)
+        opened = [*down, 'file_open:part-10.gcode', "route:home", "route:files", *up, *up, *up]
+        top = {item["action"]: item["rect"] for item in render("files", data, opened)[0]
+               if item["action"].startswith("file_open:")}
+        action = next(name for name in top if "part-00" in name)
+        x, y, width, height = top[action]
+        self.assertGreater(y, 80)
+        after = {item["action"]: item["rect"] for item in render(
+            "files", data, [*opened, {"tap": [x + width // 2, y + height // 2]}])[0]}
+        self.assertIn(action, after)
+        self.assertIn(after[action][1], range(80, 200))  # Below a refresh row or not
 
     @unittest.skipUnless(NEW_LOOK, "For the new look")
     def test_controls_are_large_apart_and_on_the_screen(self):

@@ -105,6 +105,14 @@ class PolicyTests(unittest.TestCase):
                 self.s.submit({"action": "load", "slot": "B"})
             with self.assertRaises(action_policy.ActionBusy):
                 self.s.submit({"action": "jog", "axis": "X", "value": 1})
+            # The page of the objects waits for an answer, also when nothing was tried.
+            self.s.connected = False
+            with self.assertRaises(action_policy.ActionBusy):
+                self.s.submit({"action": "exclude", "names": ["PART"], "confirm": True})
+            self.s.connected = True
+            refused = self.s.results.pop()
+            self.assertEqual((refused["action"], refused["success"], refused["rejected"]),
+                             ("exclude", False, True))
             self.s.submit(
                 {"action": "temperature", "heater": "heater_bed", "value": 40}
             )

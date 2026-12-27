@@ -63,14 +63,15 @@ static int scroll_count;
 static void save_scroll(void) {
     if (!current_scroll || !lv_obj_is_valid(current_scroll))
         return;
+    const char *route = look_visible_page(rendered_route);
     int index = 0;
     for (; index < scroll_count; index++)
-        if (!strcmp(scroll_memory[index].route, rendered_route))
+        if (!strcmp(scroll_memory[index].route, route))
             break;
     if (index >= 80)
         return;
     if (index == scroll_count) {
-        snprintf(scroll_memory[index].route, 48, "%s", rendered_route);
+        snprintf(scroll_memory[index].route, 48, "%s", route);
         scroll_count++;
     }
     scroll_memory[index].offset = lv_obj_get_scroll_y(current_scroll);
@@ -80,7 +81,7 @@ static void restore_scroll(void) {
         return;
     lv_obj_update_layout(current_scroll);
     for (int i = 0; i < scroll_count; i++)
-        if (!strcmp(scroll_memory[i].route, app.route)) {
+        if (!strcmp(scroll_memory[i].route, look_visible_page(app.route))) {
             lv_obj_scroll_to_y(current_scroll, scroll_memory[i].offset, LV_ANIM_OFF);
             break;
         }

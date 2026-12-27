@@ -1692,6 +1692,7 @@ static void browser_refresh_layout(lv_obj_t *list, lv_obj_t *row, RefreshRow sta
                            BROWSER_ROW_WIDTH - label_x - 16, &font_ui_18, state == REFRESH_PULL);
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_obj_set_height(label, label_height);
+    look_refresh_row(row);
 }
 
 static void browser_scroll_event(lv_event_t *event) {
@@ -2761,7 +2762,7 @@ static void creality_bridge_view(void) {
         message = "Creality Bridge could not start. Turn it off and try again.";
     if (!*message && show_controls && !bridge_busy())
         message = S("software_controls.bridge.registration.error");
-    if (*message)
+    if (*message && !(show_controls && look_remark(message)))
         text(app.content, message, 16, show_controls ? 448 : 90 + SETTINGS_ROW_PITCH, 642,
              &font_ui_16, true);
 }
@@ -2941,6 +2942,7 @@ static void release_page(const char *name, const char *version, const char *body
     if (members)
         y += 16;
     text(page, body, 14, y, 646, &font_ui_20, false);
+    look_notes(page);
 }
 
 static void software_details(const char *id, const char *version, const char *notes,
@@ -3076,6 +3078,7 @@ static void firmware_confirmation(void) {
         app.update_filament = true;
         app.update_install_status = text(app.body, prompt, 30, 134, 500, &font_ui_20, false);
         centered(app.update_install_status);
+        look_modal_label(app.update_install_status);
         button(app.body, "Go to Filament", 306, 282, 230, 60, "route:filament", true);
         return;
     }
@@ -3085,6 +3088,7 @@ static void firmware_confirmation(void) {
     app.update_install_status = text(app.body, "", 24, 252, 512, &font_ui_16, true);
     app.update_install = button(app.body, "Update", 306, 282, 230, 60, "update_confirm", true);
     lv_obj_set_style_opa(app.update_install, LV_OPA_50, LV_STATE_DISABLED);
+    look_modal_note(app.update_install_status, app.update_install);
 }
 
 static bool software_action(const char *action) {

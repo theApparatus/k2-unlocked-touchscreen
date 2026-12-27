@@ -1123,7 +1123,8 @@ class Service:
                 blocked = "Compatible hardware override is unavailable"
             if blocked:
                 if action in action_policy.HARDWARE_ACTIONS or action in (
-                    "first_run_calibrate", "first_run_features", "first_run_restart", "system_reboot", "file"
+                    "first_run_calibrate", "first_run_features", "first_run_restart", "system_reboot", "file",
+                    "exclude",
                 ):
                     # The renderer already shows pending progress after send.
                     # A rejected request never gets a worker/completion, so

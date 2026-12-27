@@ -573,6 +573,56 @@ void look_modal(lv_obj_t *frame, lv_obj_t *label, const char *title, bool critic
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
 }
 
+/* A line that explains a locked button, right above it. */
+void look_modal_note(lv_obj_t *note, lv_obj_t *button) {
+    lv_obj_set_y(note, lv_obj_get_style_y(button, 0) - 28);
+    lv_obj_set_style_text_font(note, &font_ui_18, 0);
+}
+
+/* The notes of a release or package, in the sizes of the other dialogs. */
+void look_notes(lv_obj_t *page) {
+    lv_obj_t *title = lv_obj_get_child(page, 0), *body = lv_obj_get_child(page, -1);
+    lv_obj_set_style_text_font(title, &font_ui_24, 0);
+    lv_obj_set_style_text_color(title, lv_color_hex(LOOK_LIGHT), 0);
+    lv_obj_set_height(title, font_ui_24.line_height);
+    lv_obj_set_style_text_font(body, &font_ui_22, 0);
+}
+
+/* Buttons that exist already move along with the lower edge. */
+static void modal_height(lv_obj_t *frame, int height) {
+    lv_obj_set_height(frame, height);
+    lv_obj_set_y(frame, (HEIGHT - height) / 2);
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(frame); i++)
+        if (lv_obj_has_flag(lv_obj_get_child(frame, i), IN_ROW))
+            lv_obj_set_y(lv_obj_get_child(frame, i), height - MARGIN - DIALOG_BUTTON);
+}
+
+/* A short text that changes while the dialog is open. */
+void look_modal_label(lv_obj_t *label) {
+    modal_height(app.body, 230);
+    lv_obj_set_pos(label, 24, 76);
+    lv_obj_set_width(label, lv_obj_get_style_width(app.body, 0) - 48);
+    lv_obj_set_style_text_font(label, &font_ui_22, 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
+}
+
+/* The row above a list that is being refreshed, as wide as the list's rows. */
+void look_refresh_row(lv_obj_t *row) {
+    const int width = same(look_visible_page(app.route), "files") ? GRID_RIGHT_WIDTH : GRID_WIDTH;
+    lv_obj_set_width(row, width);
+    lv_obj_t *mark = lv_obj_get_child(row, 0), *label = lv_obj_get_child(row, 1);
+    lv_obj_set_x(mark, 48 - lv_obj_get_style_width(mark, 0) / 2);
+    if (lv_obj_check_type(mark, &lv_img_class))
+        lv_obj_set_x(mark, 48 - 14);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP); /* Brings back a shortened text. */
+    int height = LV_MIN(2 * font_ui_20.line_height,
+                        height_of(lv_label_get_text(label), &font_ui_20, width - 106));
+    lv_obj_set_style_text_font(label, &font_ui_20, 0);
+    lv_obj_set_pos(label, 90, (lv_obj_get_style_height(row, 0) - height) / 2);
+    lv_obj_set_size(label, width - 106, height);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+}
+
 /* The words of a dialog decide its height. */
 bool look_modal_message(const char *message) {
     lv_obj_t *frame = app.body;
@@ -583,12 +633,8 @@ bool look_modal_message(const char *message) {
     while (size < 2 && height_of(message, fonts[size], width) > room)
         size++;
     int words = LV_MIN(room, height_of(message, fonts[size], width));
-    int height = LV_MAX(230, top + words + below + (spare_line ? 26 : 0));
-    lv_obj_set_height(frame, height);
-    lv_obj_set_y(frame, (HEIGHT - height) / 2);
-    for (unsigned i = 0; i < lv_obj_get_child_cnt(frame); i++) /* Buttons made before this. */
-        if (lv_obj_has_flag(lv_obj_get_child(frame, i), IN_ROW))
-            lv_obj_set_y(lv_obj_get_child(frame, i), height - MARGIN - DIALOG_BUTTON);
+    int height = LV_MAX(230, top + words + below + (spare_line ? 34 : 0));
+    modal_height(frame, height);
     lv_obj_t *area = lv_obj_create(frame);
     lv_obj_remove_style_all(area);
     lv_obj_set_pos(area, 24, top);
