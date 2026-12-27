@@ -1985,6 +1985,13 @@ static void navigation(void) {
     if (!warning && !bed_blocked && !failed_print && !error_warning && cfs != CFS_ERROR &&
         !progress && !activity && !brushing)
         return;
+    /* A manual load, unload or release may run, and may clear the CFS error. */
+    bool filament =
+        activity &&
+        (!strcmp(activity->action, "load") || !strcmp(activity->action, "unload") ||
+         !strcmp(activity->action, "release") || !strcmp(activity->action, "release_rest"));
+    if (cfs == CFS_ERROR && filament)
+        cfs = CFS_NONE;
     const char *caption = warning            ? policy->caption
                           : bed_blocked      ? "Bed\nblocked"
                           : failed_print     ? "Print\nissue"

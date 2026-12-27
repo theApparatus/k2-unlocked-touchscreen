@@ -208,7 +208,10 @@ def activity_interlock(request, spec, status, *, bed_inspection_retry=False):
     # Older Klipper versions do not publish CFS startup readiness.
     box = status.get("box") or {}
     if (box.get("cfs_ready") is False
-            and action in ("start", "resume", "plr", "load", "unload", "extrude", "rfid_refresh")):
+            and action in ("start", "resume", "plr", "load", "unload", "extrude", "rfid_refresh")
+            # An old CFS error can outlast a restart until the next CFS command.
+            # The driver says when a manual Load or Unload may be that command.
+            and not (action in ("load", "unload") and box.get("cfs_manual_ready") is True)):
         return box.get("startup_error") or ("CFS initialization failed" if box.get("startup_phase") == "error" else "Waiting for CFS")
     if state == "paused" and (watch.get("no_extrusion_prompt_active") is True
                               or watch.get("no_extrusion_parking") is True):
@@ -515,7 +518,7 @@ def availability_inputs(status, connected, operations):
         status.get("print_stats", {}).get("filename", ""),
         tuple(key in status.get("gcode_move", {}) for key in ("position", "gcode_position", "speed_factor", "extrude_factor", "homing_origin")),
         status.get("filament_switch_sensor filament_sensor", {}).get("filament_detected"),
-        box.get("cfs_ready"), box.get("startup_phase"), box.get("startup_error"),
+        box.get("cfs_ready"), box.get("cfs_manual_ready"), box.get("startup_phase"), box.get("startup_error"),
         cfs.get("active_slot"), cfs.get("change_pending"), automatic_rfid_reading(status),
         (cfs.get("filament_activity") or {}).get("action"),
         (cfs.get("filament_activity") or {}).get("slot"),

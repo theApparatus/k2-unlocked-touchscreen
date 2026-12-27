@@ -1072,10 +1072,11 @@ static void filament_view(void) {
     if ((!app.connected || strcmp(S("status.webhooks.state"), "ready")) &&
         ui_unavailable("Filament controls", "loading, retracting or editing filament"))
         return;
+    const char *cfs_error = NULL;
     if (presentation_cfs_startup() == CFS_ERROR) {
-        const char *reason = S("status.box.startup_error");
-        text(app.content, *reason ? reason : "CFS initialization failed", 8, 386, 655, &font_ui_16,
-             false);
+        cfs_error = S("status.box.startup_error");
+        if (!*cfs_error)
+            cfs_error = "CFS initialization failed";
     }
     bool offline = fitted() && !B("status.k2_cfs.online");
     bool initializing = offline || presentation_cfs_startup() != CFS_NONE;
@@ -1087,6 +1088,8 @@ static void filament_view(void) {
         return;
     }
     if (!fitted()) {
+        if (cfs_error)
+            text(app.content, cfs_error, 8, 386, 655, &font_ui_16, false);
         snprintf(app.selected_slot, sizeof(app.selected_slot), "E");
         cJSON *record = slot_record("E");
         bool read_only = slot_locked_for_print("E");
@@ -1292,7 +1295,14 @@ static void filament_view(void) {
         }
     }
 
-    if (fitted()) {
+    if (cfs_error) {
+        /* In place of the readings, so the buttons below stay reachable. */
+        lv_obj_t *reason =
+            text(app.content, cfs_error, 8, 336, (boxes == 1 ? 674 : 524) - 16, &font_ui_16, false);
+        lv_label_set_long_mode(reason, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(reason, 58);
+        centered(reason);
+    } else if (fitted()) {
         char temp[40], humidity[40];
         cJSON *unit, *reading = NULL;
         cJSON_ArrayForEach(unit, J("status.box.boxes")) {
@@ -1334,7 +1344,9 @@ static void filament_view(void) {
         int environment_width = boxes == 1 ? 674 : 524;
         lv_obj_set_pos(environment, (environment_width - lv_obj_get_width(environment)) / 2, 334);
     }
-    if (initializing)
+    /* While the CFS starts or reports an error, Load and Unload follow their usual
+     * lock and Release stays reachable through CFS preferences. */
+    if (offline && presentation_cfs_startup() == CFS_NONE)
         return;
     cJSON *selected = slot_record(app.selected_slot);
     bool external = !strcmp(app.selected_slot, "E");
@@ -1345,7 +1357,8 @@ static void filament_view(void) {
     bool read_only = identified || slot_locked_for_print(app.selected_slot);
     bool scanning_selected = scanning && filament_slot_busy(app.selected_slot);
     button_fixed(app.content, read_only ? "Details" : "Edit", 44, 398, 110, 68,
-                 (selected || external) && read_only            ? "rfid_details"
+                 initializing                                   ? NULL
+                 : (selected || external) && read_only          ? "rfid_details"
                  : (selected || external) && !scanning_selected ? "edit_slot"
                                                                 : NULL,
                  false);

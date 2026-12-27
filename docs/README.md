@@ -445,6 +445,11 @@ active filament path reported by Klipper. CFS unit
 selectors appear only for multiple units and share the available width equally.
 The preview supports four units; it does not establish multi-unit driver support.
 
+While `box.cfs_ready` is false, printing, extruding, RFID scans, Load and Unload wait
+for the CFS. The driver sets `box.cfs_manual_ready` when only an old CFS error is left,
+which the next CFS command clears; Load and Unload are then allowed. Without that field
+they stay blocked. Release filament never waits for the CFS.
+
 Read heater limits and printer identity from the backend configuration. Material
 compatibility must be checked both in the selector and before starting a print.
 
