@@ -83,7 +83,7 @@ EVENTS = {"events": [
 
 # ---- Home ----
 add("Home", "ready")
-add("Home", "ready, light on", "idle-lit")
+add("Home", "ready, light off", change={"status/output_pin chamber_led": {"value": 0}})
 add("Home", "ready, four CFS units", "multi-cfs", "home")
 add("Home", "ready, no CFS", "no-cfs", "home")
 add("Home", "ready, empty CFS", "cfs-empty", "home")
@@ -172,8 +172,6 @@ NEXT = "screw:next"
 add(B, "introduction", page="calibration", do=["screw:open"], bed=True)
 add(B, "preparation", "bed-screws-prtouch-prepare", bed=True)
 add(B, "preparation, Cartographer", "bed-screws-cartographer-prepare", bed=True)
-add(B, "preparation, Cartographer not confirmed", page="calibration", do=["screw:open", "screw:cart", NEXT],
-    bed=True)
 add(B, "preparing", page="calibration", do=["screw:open", NEXT, NEXT], bed=True)
 add(B, "measuring", "bed-screws-prtouch-survey", bed=True)
 RUN = {"enabled": True, "test_runtime": True, "active": True, "session_id": "a", "revision": 2, "step_id": 2,
@@ -239,11 +237,9 @@ add(F, "Choose color, one chosen", page="filament", do=["edit_slot", "route:colo
 
 # ---- Files ----
 add("Files", "Files", page="files")
-add("Files", "Files, refreshing", "refreshing-files", "files")
 add("Files", "Files, none", page="files", change={"files": []})
 add("Files", "Files, during a print", "printing", "files")
 add("Files", "File chosen", page="file")
-add("Files", "File chosen, but gone", page="file", change={"file": "", "metadata": {}})
 add("Files", "File chosen, being read", "file-reading", "file")
 add("Files", "File chosen, no picture", "file-no-preview", "file")
 add("Files", "File chosen, during a print", "printing", "file")
