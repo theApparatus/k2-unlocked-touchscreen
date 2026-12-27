@@ -31,7 +31,7 @@ REFERENCE = ROOT / "tests/look_reference.json"
 PAGES = """home move heat fans filament edit materials colors tune calibration mesh parts nozzle_brush
 files file mapping mapping_pick recordings objects settings display timers refill refill_sequence
 hardware cartographer network wifi networks ethernet storage usb system machine timezone language
-help restart save software print_watch creality_bridge update installed history errors
+help restart software print_watch creality_bridge update installed history errors
 printer_status""".split()
 STARTUP = {"cfs_ready": False, "cfs_manual_ready": False, "startup_phase": "discovering"}
 FAILED = {**STARTUP, "startup_phase": "error", "startup_error": "CFS 2 did not answer"}

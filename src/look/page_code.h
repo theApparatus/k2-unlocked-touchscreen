@@ -259,8 +259,7 @@ static void spool_colors(char *out, size_t size) {
 bool look_home(void) {
     look_page();
     bool starting = *S("platform.starting_file") != 0;
-    bool printing =
-        starting || app.printing || app.paused || !strcmp(S("status.print_stats.state"), "error");
+    bool printing = starting || app.printing || app.paused;
     const char *file = starting ? S("platform.starting_file") : S("status.print_stats.filename");
     char title[1024];
     file_title(title, sizeof(title), file);

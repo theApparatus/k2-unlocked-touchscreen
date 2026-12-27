@@ -23,6 +23,7 @@ static uint64_t shown_gcode_prompt_id;
 static bool shown_gcode_prompt_busy;
 static char shown_gcode_prompt_error[256];
 static void browser_window_refresh(void);
+static void page_progress(const char *title, const char *detail);
 static int prompt_button_index(const cJSON *prompt, const char *script) {
     cJSON *button;
     int index = 0;
@@ -435,9 +436,7 @@ static void preview_placeholder(lv_obj_t *parent, int x, int y, int width, int h
 }
 void view_home(void) {
     bool starting = *S("platform.starting_file") != 0;
-    bool printing =
-        starting || app.printing || app.paused || !strcmp(S("status.print_stats.state"), "error");
-    if (printing) {
+    if (starting || app.printing || app.paused) {
         lv_obj_t *preview = box(app.content, 0, 19, HOME_MAIN, 260, false);
         if (!model_picture(app.content, S("platform.thumbnail"), MODEL_HOME)) {
             lv_obj_set_style_bg_color(preview, colour("30343c"), 0);
@@ -637,9 +636,7 @@ void views_refresh(void) {
     }
     if (app.status_label) {
         const char *activity = S("print_stage");
-        bool failed = !strcmp(S("status.print_stats.state"), "error");
-        const char *state = failed                         ? "Print stopped"
-                            : *activity                    ? activity
+        const char *state = *activity                      ? activity
                             : *S("platform.starting_file") ? "Starting print…"
                             : app.paused                   ? "Paused"
                             : app.printing                 ? "Printing"
@@ -1508,8 +1505,6 @@ static void colors_view(void) {
     icon(custom, "pencil", 319, 23, 16, colour("a4aebb"));
     footer(NULL, NULL, "Done", "route:edit");
 }
-static void page_progress(const char *title, const char *detail);
-
 static void tune_view(void) {
     ui_tabs(false, "tune");
     if (!app.printing && !app.paused) {
@@ -3585,8 +3580,6 @@ void views_render(void) {
         title = "Time zone";
     else if (!strcmp(p, "restart"))
         title = "Restart";
-    else if (!strcmp(p, "save"))
-        title = "Save configuration";
     else if (!strcmp(p, "history"))
         title = "Status history";
     else if (!strcmp(p, "errors"))
@@ -3718,11 +3711,6 @@ void views_render(void) {
         setting_submenu(90, "Error log", "route:errors", NULL, NULL);
         setting_submenu(90 + SETTINGS_ROW_PITCH, "Status log", "route:history", NULL, NULL);
         setting_action(90 + 2 * SETTINGS_ROW_PITCH, "Export logs to USB", "export_logs");
-    } else if (!strcmp(p, "save")) {
-        if (!ui_unavailable("Saving configuration", "saving configuration"))
-            center_message("Save configuration?",
-                           "Saves pending calibration changes without restarting Klipper.",
-                           "Save configuration", "save_config");
     }
 }
 static double temp_value, temp_min, temp_max;
@@ -4013,7 +4001,6 @@ bool views_control_key(const char *action, char *key, size_t size) {
                               {"start_print", "start"},
                               {"delete_file", "delete_file"},
                               {"cancel_print", "cancel"},
-                              {"save_config", "save_config"},
                               {"system_reboot", "system_reboot"},
                               {"exclude", "exclude"},
                               {"skip_confirm", "exclude"}, /* Look page */
@@ -4460,17 +4447,15 @@ void views_action(const char *a) {
         }
     } else if (!strncmp(a, "calibrate:", 10)) {
         if (!strcmp(a + 10, "save")) {
-            ui_route("save", false);
+            confirmed("Save pending calibration changes without restarting Klipper?",
+                      request("save_config"));
             return;
         }
         cJSON *r = request("calibrate");
         cJSON_AddStringToObject(r, "kind", a + 10);
         confirmed("Make sure the bed is clean and the build plate is installed. Start calibration?",
                   r);
-    } else if (!strcmp(a, "save_config"))
-        confirmed("Save pending calibration changes without restarting Klipper?",
-                  request("save_config"));
-    else if (!strcmp(a, "system_reboot")) {
+    } else if (!strcmp(a, "system_reboot")) {
         const char *firmware = boot_firmware_name();
         char message[160];
         if (firmware)
@@ -4676,7 +4661,7 @@ void views_action(const char *a) {
         cJSON_AddItemToObject(r, "names", cJSON_Duplicate(app.object_selection, true));
         confirmed("Skip the selected objects for the rest of this print?", r);
     } else if (!strncmp(a, "filament_notice:", 16)) {
-        if (B("first_run.required"))
+        if (B("first_run.required") || presentation_cfs_startup() != CFS_NONE)
             return;
         cJSON *payload = cJSON_Parse(a + 16);
         const char *slot = jstr(payload, "slot", "");
@@ -4783,7 +4768,7 @@ void views_overlay(void) {
         if (jbool(notice, "fault", false) && id <= app.recovery_fault_id)
             continue;
         const char *slot = jstr(notice, "filament_slot", "");
-        if (*slot && B("first_run.required"))
+        if (*slot && (B("first_run.required") || presentation_cfs_startup() != CFS_NONE))
             continue;
         uint64_t *last_notice = *slot ? &app.last_filament_notice : &app.last_notice;
         if (id > *last_notice) {
