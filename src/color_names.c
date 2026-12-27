@@ -139,9 +139,9 @@ static double difference(unsigned first, unsigned second) {
 /* Neighbors that red-green colorblind people can't tell apart, so the warning
  * has to say it. Elsewhere, two names this close are likely the same filament. */
 static bool easily_confused(Family a, Family b) {
-    static const Family pairs[][2] = {
-        {BLUE, PURPLE}, {YELLOW, ORANGE}, {GREEN, BROWN}, {RED, BROWN},
-        {RED, GREEN},   {YELLOW, BROWN},  {YELLOW, GREEN}};
+    static const Family pairs[][2] = {{BLUE, PURPLE}, {YELLOW, ORANGE}, {GREEN, BROWN},
+                                      {RED, BROWN},   {RED, GREEN},     {YELLOW, BROWN},
+                                      {YELLOW, GREEN}};
     for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++)
         if ((a == pairs[i][0] && b == pairs[i][1]) || (a == pairs[i][1] && b == pairs[i][0]))
             return true;
@@ -156,7 +156,7 @@ ColorMatch color_compare(const char *wanted, const char *actual) {
         return COLOR_UNKNOWN;
     const Reference *a = nearest(first), *b = nearest(second);
     double distance = difference(first, second);
-    double limit = a->family == b->family                 ? same_family
+    double limit = a->family == b->family                  ? same_family
                    : easily_confused(a->family, b->family) ? confused
                                                            : other_family;
     if (distance >= limit)
