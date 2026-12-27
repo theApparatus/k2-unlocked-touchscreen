@@ -141,6 +141,8 @@ PRESENTATION_OBJECTS = {
 
 # After a release that needs a hand: how long to watch the printhead sensor, and
 # how long it must stay clear before the CFS pulls the rest.
+# Large enough for the model on Home and Files, so the screen only shrinks it.
+PREVIEW_SIZE = (446, 376)
 RELEASE_WAIT = 600.0
 RELEASE_CLEAR = 2.0
 TIMER_CHOICES = {"idle": (0, 900, 1800, 3600, 86400)}
@@ -3091,11 +3093,11 @@ class Service:
                 preview = self.thumbnails.prepare(
                     io.BytesIO(embedded),
                     "print-preview",
-                    (446, 236),
+                    PREVIEW_SIZE,
                 )
             else:
                 preview = self.prepare_thumbnail(
-                    filename, meta, "print-preview", (446, 236), publish=False
+                    filename, meta, "print-preview", PREVIEW_SIZE, publish=False
                 )
         except storage.ImagePixelLimitError:
             # The metadata is valid even when this optional image can never fit.
@@ -3346,7 +3348,7 @@ class Service:
             meta["filaments"] or [{"tool": 0}], self.status
         )
         try:
-            preview = self.browser_thumbnail(path, meta, embedded, self.thumbnail_key("selected", path), (328, 337))
+            preview = self.browser_thumbnail(path, meta, embedded, self.thumbnail_key("selected", path), PREVIEW_SIZE)
         except (OSError, ValueError):
             preview = None
         with self.lock:

@@ -4,6 +4,7 @@
 #include "presentation_policy.h"
 #include "status_screen.h"
 #include "location.h"
+#include "model_picture.h"
 #include "parts.h"
 #include "bed_screw_wizard.h"
 #include "../features/first_run/screens.h"
@@ -437,10 +438,11 @@ void view_home(void) {
         starting || app.printing || app.paused || !strcmp(S("status.print_stats.state"), "error");
     if (printing) {
         lv_obj_t *preview = box(app.content, 0, 19, HOME_MAIN, 260, false);
-        lv_obj_set_style_bg_color(preview, colour("30343c"), 0);
-        if (!ui_image_fit(app.content, S("platform.thumbnail"), 12, 43, HOME_MAIN - 24, 196))
+        if (!model_picture(app.content, S("platform.thumbnail"), MODEL_HOME)) {
+            lv_obj_set_style_bg_color(preview, colour("30343c"), 0);
             preview_placeholder(app.content, 12, 43, HOME_MAIN - 24, 196,
                                 B("platform.print_preview_busy"));
+        }
         app.time_label = text(app.content, "", 14, 247, 230, &font_ui_17, false);
         app.layer_label = text(app.content, "", 248, 249, 208, &font_ui_14, true);
         right(app.layer_label);
@@ -474,6 +476,7 @@ void view_home(void) {
         button(app.content, "icon:square", 418, 391, 52, 70, starting ? NULL : "cancel_print",
                false);
     } else {
+        model_picture_release();
         const char *art = S("platform.printer_image");
         char fallback[sizeof(app.assets) + 40];
         if (!*art) {
@@ -1947,10 +1950,11 @@ static void files_view(bool recording) {
 
 static void browser_preview(const char *thumbnail, bool reading) {
     lv_obj_t *art = box(app.content, 0, 19, 352, 361, false);
-    lv_obj_set_style_bg_color(art, colour("30343c"), 0);
     lv_obj_set_style_border_width(art, 0, 0);
-    if (reading || !ui_image_fit(app.content, thumbnail, 12, 31, 328, 337))
+    if (reading || !model_picture(app.content, thumbnail, MODEL_FILE)) {
+        lv_obj_set_style_bg_color(art, colour("30343c"), 0);
         preview_placeholder(app.content, 12, 31, 328, 337, reading);
+    }
 }
 
 static void file_view(void) {

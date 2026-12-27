@@ -185,6 +185,7 @@ Paths below are relative to the repository root:
 | `src/ui.c` | Shared controls, navigation, dialogs and fixture-only updates |
 | `src/views.c` | Screen layouts, keyboard and UI actions |
 | `src/printer_art.c` | Cached spool masks, unit selection inputs and colour updates |
+| `src/model_picture.c` | The model on Home during a print and on a selected file |
 | `src/location.c` | "Show me where" pictures of a place in the printer |
 | `src/brush_picture.c` | Pictures for cleaning the nozzle by hand |
 | `src/parts.c`, `backend/parts.py` | Where named parts such as fans are, and what they are doing |
@@ -761,6 +762,22 @@ Names are for display only. Saving, slot suggestions and automatic refill compar
 RGB values, so two spools can share a name without being refill matches. Do not
 store, send or compare names.
 
+### The model on Home and on a selected file
+
+`model_picture()` shows the slicer's thumbnail from the image the backend already prepared.
+`src/model_picture.h` holds a `ModelLook` for each place: size, position, tint and darkest shade.
+A different layout only changes those. If a box is larger than `PREVIEW_SIZE` in
+`backend/service.py`, raise that too, or the model is enlarged from a smaller image.
+
+Home shows the model in one color. Its darkest part gets half of the tint's brightness, so any
+model stands out by brightness and not by hue. A selected file keeps its own colors, unless
+even its lightest quarter is hard to see on the card; then it gets the tint as well.
+
+Coloring and scaling run once per thumbnail and look. Finished pictures stay in memory up to
+1 MB, and unused ones are freed when Home shows that no print is active. Without a readable
+thumbnail the folder icon is shown. To try another color, build with
+`-DCMAKE_C_FLAGS=-DMODEL_TINT=0xdb9fcf`.
+
 ### Live spool colours in the printer illustration
 
 The build prepares a neutral base from the approved PNG. Four editable `assets/printer-spool-*.svg`
@@ -772,7 +789,7 @@ and generates the C layout header. `build_assets.py` includes this step.
 offline slots are dark neutral; unknown colours are gray. The pictured unit
 matches the Home shortcut: the unit loading/unloading, the feeding unit, or the
 first available unit. Colour-only changes update existing masks and dots rather
-than rebuilding Home. Printing continues to show the file thumbnail.
+than rebuilding Home.
 
 ```sh
 python3 developer-tools/build_printer_layers.py
