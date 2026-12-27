@@ -426,8 +426,7 @@ static void skip_plate(const Part *parts, int count, bool choose) {
         lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(card, plate_tap, LV_EVENT_CLICKED, plate);
     }
-    look_text(card, "Front door", 0, 318, PLATE, &font_ui_18, LOOK_GRAY,
-              LV_TEXT_ALIGN_CENTER);
+    look_text(card, "Front door", 0, 318, PLATE, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     for (int i = 0; plate && i < plate->count; i++) {
         const Shape *shape = &plate->shapes[i];
         if (!parts[shape->number - 1].current)

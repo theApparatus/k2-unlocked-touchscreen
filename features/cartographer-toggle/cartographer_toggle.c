@@ -457,11 +457,11 @@ void cartographer_screen(void) {
                      active->label);
         bool tuning = enabled_field(active, "tuning");
         const char *stage = S("hardware_stage");
-        const char *detail =
-            batch_active && *stage ? stage
-            : preview_apply        ? "Restarting Klipper. Please wait for the printer to reconnect"
-            : tuning               ? "Heating the nozzle and saving PID settings. Please wait."
-                                   : "Applying settings and restarting Klipper. Please wait.";
+        const char *detail = batch_active && *stage ? stage
+                             : preview_apply
+                                 ? "Restarting Klipper. Please wait for the printer to reconnect"
+                             : tuning ? "Heating the nozzle and saving PID settings. Please wait."
+                                      : "Applying settings and restarting Klipper. Please wait.";
         if (look_on()) {
             lv_obj_del(spinner);
             look_wait_screen(message, detail, NULL, NULL);
@@ -476,10 +476,10 @@ void cartographer_screen(void) {
         snprintf(message, sizeof(message), "%s",
                  *batch_error ? "Hardware settings could not be applied"
                               : "Hardware change failed");
-        const char *detail =
-            *batch_error          ? batch_error
-            : *error_text(active) ? error_text(active)
-                                  : "The operation timed out. Check printer status before retrying.";
+        const char *detail = *batch_error ? batch_error
+                             : *error_text(active)
+                                 ? error_text(active)
+                                 : "The operation timed out. Check printer status before retrying.";
         if (look_wait_screen(message, detail, "Close", "cartographer_dismiss"))
             return;
         lv_obj_t *label = text(app.content, message, 40, 140, 720, &font_heading_28, false);

@@ -2497,14 +2497,14 @@ while True:
   self.assertEqual(len(edits),1)
   self.assertEqual(edits[0]['action'],'mesh:rename:1')
   self.assertLess(edits[0]['rect'][1],150)
-  self.assert_rect(items,'mesh:preview:1',at([530,327,128,64],[536,184,136,84]))
+  self.assert_rect(items,'mesh:preview:1',at([530,327,128,64],[512,184,124,84]))
   loads=[i for i in items if i['action']=='mesh:load:1']
-  places=at([[717,90,52,52],[658,327,52,64]],[[400,90,60,56],[672,184,56,84]])
+  places=at([[717,90,52,52],[658,327,52,64]],[[344,88,76,64],[636,184,76,84]])
   self.assertEqual(len(loads),len(places))
   for item,want in zip(loads,places):
    for got,expected in zip(item['rect'],want): self.assertLessEqual(abs(got-expected),1)
   self.assertEqual(edits[0]['rect'][1:],at([loads[0]['rect'][1],52,52],loads[0]['rect'][1:]))
-  self.assert_rect(items,'mesh:delete:1',at([710,327,52,64],[728,184,56,84]))
+  self.assert_rect(items,'mesh:delete:1',at([710,327,52,64],[712,184,76,84]))
 
  def test_mesh_selection_changes_rendered_surface_without_loading(self):
   import sys
@@ -2519,7 +2519,7 @@ while True:
    self.assertFalse(any(i['action']=='mesh:save' for i in items))
    self.assertEqual([i['action'] for i in items if i['action'].startswith('mesh:rename:')],['mesh:rename:'+str(index)])
    with Image.open(self.path/'screen.ppm') as picture:
-    pictures.append(picture.crop(at((110,96,500,366),(102,142,518,358))).tobytes())
+    pictures.append(picture.crop(at((110,96,500,366),(102,142,494,358))).tobytes())
    rows=[i['rect'] for i in items if i['action'].startswith('mesh:preview:')]
    self.assertEqual(len(rows),3)
    self.assertTrue(all(y>=at(250,88) and y+h<=at(466,364) for x,y,w,h in rows))
@@ -2537,7 +2537,7 @@ while True:
   data['status']['bed_mesh']['profile_name']=long_name
   # This name is the third row and also appears in the preview header.
   for point,region in at((([580,420],(538,408,650,449)),([580,120],(533,103,707,137))),
-                          (([580,322],(546,300,664,344)),([250,116],(110,96,440,138)))):
+                          (([580,322],(520,300,634,344)),([250,116],(110,96,340,138)))):
    self.render('mesh',data=data)
    with Image.open(self.path/'screen.ppm') as image: idle=image.crop(region).tobytes()
    self.render('mesh',[{'advance_ms':1800}],data)

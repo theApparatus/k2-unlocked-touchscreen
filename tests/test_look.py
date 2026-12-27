@@ -248,6 +248,18 @@ class Look(unittest.TestCase):
                                      or y + height <= y2 or y2 + height2 <= y)
                             self.assertTrue(apart or inside, (first, second))
 
+    @unittest.skipUnless(NEW_LOOK, "For the new look")
+    def test_every_control_is_9_mm_for_a_finger(self):
+        small = {}
+        for name, page, data, actions in scenes():
+            for item in render(page, data, actions)[0]:
+                x, y, width, height = item.get("touch", (0, 0, 0, 0))
+                left, top, w, h = item["rect"]
+                cut = top + h > 474 or top < 0 or left < 0 or left + w > 800  # Scrolled half out of view.
+                if item["enabled"] and width and not cut and min(width, height) < 76:
+                    small.setdefault(re.sub(r"[:{].*", "", item["action"]), (name, width, height))
+        self.assertEqual(small, {})
+
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--record"]:

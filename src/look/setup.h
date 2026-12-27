@@ -122,8 +122,8 @@ static void setup_network(void) {
 static void setup_hardware(void) {
     look_steps_header("Installed mods", 4, SETUP_STEPS);
     static const char *const names[] = {"cartographer", "dxc2", "micro_swiss"},
-                            *const labels[] = {"Cartographer", "DXC2 extruder",
-                                               "Microswiss FlowTech Hotend"};
+                             *const labels[] = {"Cartographer", "DXC2 extruder",
+                                                "Microswiss FlowTech Hotend"};
     for (int i = 0; i < 3; i++) {
         bool enabled = hardware_preview_enabled(names[i]);
         char action[80];
@@ -150,10 +150,10 @@ static void setup_calibration(void) {
     for (int row = 0; row < count; row++) {
         int i = row >= 1 && !align ? row + 1 : row;
         look_step(panel, 68 + row * height, height, calibration_names[i],
-                  row == calibration_step      ? "current"
-                  : row > calibration_step     ? "pending"
-                  : calibration_failed[i]      ? "failed"
-                                               : "done");
+                  row == calibration_step  ? "current"
+                  : row > calibration_step ? "pending"
+                  : calibration_failed[i]  ? "failed"
+                                           : "done");
     }
 }
 
@@ -179,10 +179,16 @@ static bool look_setup(void) {
         look_action("back", "Back", 4, 2, "first_run:skip_back", TILE_PLAIN);
         look_action("chevron-right", "Skip setup", 2, 2, "first_run:skip_confirm", TILE_MAIN);
         return true;
-    case NETWORK: setup_network(); return true;
+    case NETWORK:
+        setup_network();
+        return true;
     case FEATURES:
-    case EXPERIMENTAL: setup_features(screen == EXPERIMENTAL); return true;
-    case HARDWARE_SETUP: setup_hardware(); return true;
+    case EXPERIMENTAL:
+        setup_features(screen == EXPERIMENTAL);
+        return true;
+    case HARDWARE_SETUP:
+        setup_hardware();
+        return true;
     case HARDWARE_APPLYING:
         hardware_spinner_visible = true;
         if (hardware_waiting_for_motors)
@@ -191,7 +197,9 @@ static bool look_setup(void) {
         else
             setup_waiting(4, "Applying settings", "Calibration starts next");
         return true;
-    case CALIBRATION: setup_calibration(); return true;
+    case CALIBRATION:
+        setup_calibration();
+        return true;
     case CALIBRATION_SAVING:
         setup_waiting(5, "Saving calibration", "Saving measured settings to Klipper");
         return true;

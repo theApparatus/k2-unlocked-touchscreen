@@ -12,7 +12,7 @@ from screen_look import at
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "developer-tools"))
 from demo_snapshot import preview_case
 
-PLOT = at((109, 96, 499, 366), (102, 142, 518, 358))
+PLOT = at((109, 96, 499, 366), (102, 142, 494, 358))
 LABEL = at((7, 9, 12), (5, 6, 7))
 
 

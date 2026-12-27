@@ -2304,6 +2304,7 @@ static void geometry_walk(lv_obj_t *object, cJSON *array) {
         cJSON_AddItemToArray(rect, cJSON_CreateNumber(area.y1));
         cJSON_AddItemToArray(rect, cJSON_CreateNumber(lv_obj_get_width(object)));
         cJSON_AddItemToArray(rect, cJSON_CreateNumber(lv_obj_get_height(object)));
+        look_touch_area(item, object);
         cJSON_AddItemToArray(array, item);
     }
     for (uint32_t i = 0; i < lv_obj_get_child_cnt(object); i++)

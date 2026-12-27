@@ -134,8 +134,8 @@ int look_row_name(lv_obj_t *row, const char *icon_name, const char *name, const 
 }
 
 void look_switch(lv_obj_t *row, int center_x, bool on, bool available) {
-    lv_obj_t *track = box(row, center_x - 40, (lv_obj_get_style_height(row, 0) - 44) / 2, 80, 44,
-                          false);
+    lv_obj_t *track =
+        box(row, center_x - 40, (lv_obj_get_style_height(row, 0) - 44) / 2, 80, 44, false);
     still(track);
     lv_obj_set_style_radius(track, 22, 0);
     /* On is a full bar with its handle at the right, off a hollow one. */
@@ -149,7 +149,10 @@ void look_switch(lv_obj_t *row, int center_x, bool on, bool available) {
     lv_obj_set_style_radius(handle, size / 2, 0);
     lv_obj_set_style_border_width(handle, 0, 0);
     bool dark = on && lv_color_brightness(app.accent) > 120;
-    lv_obj_set_style_bg_color(handle, lv_color_hex(dark ? LOOK_BACK : on ? LOOK_LIGHT : LOOK_OFF),
+    lv_obj_set_style_bg_color(handle,
+                              lv_color_hex(dark ? LOOK_BACK
+                                           : on ? LOOK_LIGHT
+                                                : LOOK_OFF),
                               0);
     if (!available)
         lv_obj_set_style_opa(track, 110, 0);
@@ -181,9 +184,8 @@ static void two_choices(lv_obj_t *row, int right, const SettingsItem *item) {
         if (!item->choice_actions[i])
             continue;
         /* Each half can be tapped over the full height of the row. */
-        lv_obj_t *target =
-            button(row, "", right - width + i * half, 0, half, LOOK_ROW, item->choice_actions[i],
-                   false);
+        lv_obj_t *target = button(row, "", right - width + i * half, 0, half, LOOK_ROW,
+                                  item->choice_actions[i], false);
         lv_obj_set_style_border_width(target, 0, 0);
         lv_obj_set_style_bg_opa(target, LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_opa(target, 50, LV_STATE_PRESSED);
@@ -225,6 +227,7 @@ static lv_obj_t *setting(lv_obj_t *parent, int x, int y, int width, const Settin
         lv_obj_set_style_bg_opa(help, LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_opa(help, 50, LV_STATE_PRESSED);
         look_symbol(help, "question", 30, LOOK_ROW / 2, 28, LOOK_DIM);
+        lv_obj_set_ext_click_area(help, 9);
         end += 60;
     }
     if (item->pending) {
@@ -296,8 +299,8 @@ bool look_choices(lv_obj_t *parent, int y, const char *title, const SettingsChoi
     for (int i = 0; i < count; i++) {
         const SettingsChoice *choice = &options[i];
         int x = 16 + i * (width + GRID_GAP);
-        lv_obj_t *key =
-            button(card, "", x, colors ? 62 : 68, width, colors ? 72 : 96, choice->action, choice->selected);
+        lv_obj_t *key = button(card, "", x, colors ? 62 : 68, width, colors ? 72 : 96,
+                               choice->action, choice->selected);
         lv_obj_set_style_border_width(key, 0, 0);
         if (!colors) {
             const lv_font_t *font = look_fitting(choice->label, width - 12, 24);
@@ -350,8 +353,8 @@ static void place_row(lv_obj_t *parent) {
         sum += wanted[i];
     }
     int spare = count == 1 ? 0 : (total - sum) / LV_MAX(count, 1);
-    int x = count == 1 ? lv_obj_get_style_width(parent, 0) - MARGIN - LV_MAX(wanted[0], 240)
-                       : MARGIN;
+    int x =
+        count == 1 ? lv_obj_get_style_width(parent, 0) - MARGIN - LV_MAX(wanted[0], 240) : MARGIN;
     for (int i = 0; i < count; i++) {
         int width = count == 1 ? LV_MAX(wanted[0], 240) : wanted[i] + spare;
         if (count > 1 && i == count - 1)
@@ -360,6 +363,7 @@ static void place_row(lv_obj_t *parent) {
         const char *words = lv_label_get_text(label);
         lv_obj_set_x(shown[i], x);
         lv_obj_set_width(shown[i], width);
+        lv_obj_set_ext_click_area(shown[i], 5);
         lv_obj_set_width(label, width - 12);
         lv_obj_set_style_text_font(label, look_fitting(words, width - 16, 22), 0);
         x += width + GRID_GAP;
@@ -426,8 +430,8 @@ static void message_panel(const char *symbol, const char *title, const char *det
     else
         look_spinner(card, full / 2, y + 36, 72);
     y += 72 + 18;
-    lv_obj_t *label = look_text(card, title, 40, y, width, &font_ui_28, LOOK_LIGHT,
-                                LV_TEXT_ALIGN_CENTER);
+    lv_obj_t *label =
+        look_text(card, title, 40, y, width, &font_ui_28, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_height(label, heading);
     if (!words)
         return;
@@ -509,14 +513,15 @@ void look_full_screen(const char *symbol, const char *title, const char *detail,
 static const char *dialog_icon(const char *title, bool critical) {
     if (strstr(title, "temperature") || strstr(title, "Temperature"))
         return "thermometer";
-    static const char *const subjects[][2] = {
-        {"position", "move"}, {"peed", "gauge"},          {"low", "droplets"}, {"offset", "offset"},
-        {"ackage", "package"}, {"K2 Unlocked ", "package"}, {"where", "mesh-center"}};
+    static const char *const subjects[][2] = {{"position", "move"},    {"peed", "gauge"},
+                                              {"low", "droplets"},     {"offset", "offset"},
+                                              {"ackage", "package"},   {"K2 Unlocked ", "package"},
+                                              {"where", "mesh-center"}};
     for (unsigned i = 0; i < sizeof(subjects) / sizeof(subjects[0]); i++)
         if (strstr(title, subjects[i][0]))
             return subjects[i][1];
-    static const char *const problems[] = {"fail", "stopped", "rror",       "navailable",
-                                           "not ",  "nvalid",  "ut of range", "attention"};
+    static const char *const problems[] = {"fail", "stopped", "rror",        "navailable",
+                                           "not ", "nvalid",  "ut of range", "attention"};
     for (unsigned i = 0; i < sizeof(problems) / sizeof(problems[0]); i++)
         if (strstr(title, problems[i]))
             return "warning";
@@ -571,6 +576,24 @@ bool look_modal_message(const char *message) {
     return true;
 }
 
+/* ---- For the tests ---- */
+
+/* Where a touch reaches a control: its own area with the margin around it, as
+ * far as its parents reach. */
+void look_touch_area(cJSON *item, lv_obj_t *object) {
+    lv_area_t area, reach;
+    lv_obj_get_click_area(object, &area);
+    for (lv_obj_t *parent = lv_obj_get_parent(object); parent; parent = lv_obj_get_parent(parent)) {
+        if (lv_obj_has_flag(parent, LV_OBJ_FLAG_OVERFLOW_VISIBLE))
+            continue;
+        lv_obj_get_coords(parent, &reach);
+        if (!_lv_area_intersect(&area, &area, &reach))
+            return;
+    }
+    const int values[] = {area.x1, area.y1, lv_area_get_width(&area), lv_area_get_height(&area)};
+    cJSON_AddItemToObject(item, "touch", cJSON_CreateIntArray(values, 4));
+}
+
 /* ---- Number pad ---- */
 
 /* The value and its limits on the left, the keys on the right. */
@@ -584,8 +607,11 @@ bool look_number_pad(lv_obj_t **value, lv_obj_t **set) {
     still(window);
     lv_obj_set_style_border_width(window, 0, 0);
     lv_obj_set_style_bg_color(window, lv_color_hex(LOOK_BACK), 0);
-    look_text(window, offset ? "Coil offset" : position ? "Position" : "Target", 0, 14, 288,
-              &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
+    look_text(window,
+              offset     ? "Coil offset"
+              : position ? "Position"
+                         : "Target",
+              0, 14, 288, &font_ui_18, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     char words[60];
     snprintf(words, sizeof(words), "%s %s", app.number_text,
              offset || position ? "mm"
@@ -596,7 +622,7 @@ bool look_number_pad(lv_obj_t **value, lv_obj_t **set) {
         snprintf(words, sizeof(words), "%g – %g", app.number_min, app.number_max);
         look_text(window, words, 0, 106, 288, &font_ui_20, LOOK_GRAY, LV_TEXT_ALIGN_CENTER);
     }
-    static const char *const keys[] = {"7", "8", "9", "4", "5",  "6", "1",
+    static const char *const keys[] = {"7", "8", "9", "4", "5", "6", "1",
                                        "2", "3", "±", "0", ".", "⌫"};
     for (int i = 0; i < 13; i++) {
         int row = LV_MIN(3, i / 3), column = i - row * 3;
@@ -636,11 +662,10 @@ bool look_remark(const char *words) {
     lv_obj_t *card = look_card(GRID_LEFT - origin(), GRID_ROW, GRID_HALF, GRID_ROW_HEIGHT);
     look_symbol(card, "information", 42, GRID_ROW_HEIGHT / 2, 34, LOOK_GRAY);
     const int width = GRID_HALF - 92;
-    const lv_font_t *font = height_of(words, &font_ui_20, width) > GRID_ROW_HEIGHT - 12
-                                ? height_of(words, &font_ui_18, width) > GRID_ROW_HEIGHT - 8
-                                      ? &font_ui_16
-                                      : &font_ui_18
-                                : &font_ui_20;
+    const lv_font_t *font =
+        height_of(words, &font_ui_20, width) > GRID_ROW_HEIGHT - 12
+            ? height_of(words, &font_ui_18, width) > GRID_ROW_HEIGHT - 8 ? &font_ui_16 : &font_ui_18
+            : &font_ui_20;
     lv_obj_align(text(card, words, 78, 0, width, font, false), LV_ALIGN_LEFT_MID, 78, 0);
     return true;
 }

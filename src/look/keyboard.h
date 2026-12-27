@@ -8,14 +8,15 @@ static int symbol_page; /* The second page of symbols */
 
 static lv_obj_t *look_key(const char *label, const char *action, int x, int row, int width,
                           bool main) {
-    lv_obj_t *key = button_fixed(app.body, "", x, KEY_TOP + row * KEY_PITCH, width, KEY_HEIGHT,
-                                 action, main);
+    lv_obj_t *key =
+        button_fixed(app.body, "", x, KEY_TOP + row * KEY_PITCH, width, KEY_HEIGHT, action, main);
     lv_obj_set_style_border_width(key, 0, 0);
     lv_obj_set_ext_click_area(key, KEY_GAP / 2);
     if (!strncmp(label, "icon:", 5))
         look_symbol(key, label + 5, width / 2, KEY_HEIGHT / 2, 34, LOOK_LIGHT);
     else {
-        const lv_font_t *font = strlen(label) == 1 ? &font_ui_30 : look_fitting(label, width - 8, 22);
+        const lv_font_t *font =
+            strlen(label) == 1 ? &font_ui_30 : look_fitting(label, width - 8, 22);
         look_text(key, label, 0, (KEY_HEIGHT - font->line_height) / 2, width, font, LOOK_LIGHT,
                   LV_TEXT_ALIGN_CENTER);
     }

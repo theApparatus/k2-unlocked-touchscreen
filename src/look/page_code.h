@@ -71,8 +71,8 @@ static void home_printer(void) {
         lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0), lv_obj_get_style_y(base, 0));
         /* A spool without a label is plain gray, an empty place is dark. */
         lv_color_t shade = !known || !jbool(record, "loaded", false) ? lv_color_hex(LOOK_BACK)
-                           : *jstr(record, "color", "")   ? printer_spool_colour(record)
-                                                          : lv_color_hex(LOOK_GRAY);
+                           : *jstr(record, "color", "")              ? printer_spool_colour(record)
+                                                                     : lv_color_hex(LOOK_GRAY);
         lv_obj_set_style_img_recolor(mask, shade, 0);
         lv_obj_set_style_img_recolor_opa(mask, LV_OPA_COVER, 0);
         lv_obj_clear_flag(mask, LV_OBJ_FLAG_CLICKABLE);
@@ -322,8 +322,8 @@ static bool heat_page(void) {
         look_symbol(card, heater_icons[heater_kind(key)], 38, 38, 38, LOOK_GRAY);
         look_text(card, jstr(heater, "label", ""), 68, 38 - font_ui_24.line_height / 2, width - 76,
                   &font_ui_24, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
-        app.current[i] =
-            look_text(card, "", 18, middle, width - 16, &font_look_84, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+        app.current[i] = look_text(card, "", 18, middle, width - 16, &font_look_84, LOOK_LIGHT,
+                                   LV_TEXT_ALIGN_LEFT);
         look_symbol(card, "arrow-right", 34, goal, 28, LOOK_GRAY);
         app.temperature_arrow[i] = NULL;
         live.targets[i] = look_text(card, "", 56, goal - font_ui_30.line_height / 2, width - 60,
@@ -340,10 +340,10 @@ static bool heat_page(void) {
 static bool fans_page(void) {
     look_page();
     ui_tabs(false, "fans");
-    static const char *const fans[][4] = {{"Part cooling", "fan", "part", "fan"},
-                                          {"Side fan", "fan_generic auxiliary_fan", "side", "fan"},
-                                          {"Chamber exhaust", "fan_generic exhaust_fan", "exhaust",
-                                           "fan"}};
+    static const char *const fans[][4] = {
+        {"Part cooling", "fan", "part", "fan"},
+        {"Side fan", "fan_generic auxiliary_fan", "side", "fan"},
+        {"Chamber exhaust", "fan_generic exhaust_fan", "exhaust", "fan"}};
     int y = GRID_BODY;
     for (int i = 0; i < 3; i++) {
         if (!cJSON_GetObjectItemCaseSensitive(J("settings"), fans[i][1]))
@@ -656,6 +656,7 @@ static void filament_units(char groups[][16], int boxes) {
         bool open = !strcmp(app.cfs_unit, groups[i]);
         lv_obj_t *tab = look_tile(NULL, NULL, GRID_LEFT + i * (width + 8), GRID_BODY, width, 64,
                                   action, TILE_PLAIN);
+        lv_obj_set_ext_click_area(tab, 7);
         if (open)
             lv_obj_set_style_bg_color(tab, lv_color_hex(LOOK_TILE), 0);
         look_text(tab, label, 2, 6, width - 4, &font_ui_20, open ? LOOK_LIGHT : LOOK_GRAY,
@@ -732,8 +733,9 @@ static bool filament_page(void) {
     const int span = count > 1 ? GRID_WIDTH + 12 : width + 12;
     for (int i = 0; i < count; i++)
         filament_card(shown[i], i == count - 1 ? "E" : jstr(shown[i], "slot", ""),
-                      left + i * span / count, (i + 1) * span / count - i * span / count - 12, top, GRID_BODY + GRID_BODY_HEIGHT,
-                      initializing, fitted() || initializing ? NULL : "edit_slot");
+                      left + i * span / count, (i + 1) * span / count - i * span / count - 12, top,
+                      GRID_BODY + GRID_BODY_HEIGHT, initializing,
+                      fitted() || initializing ? NULL : "edit_slot");
     if (!fitted()) {
         /* Without a CFS, filament is loaded and unloaded by hand. */
         look_action("pencil", "Edit", 2, 2, initializing ? NULL : "edit_slot", TILE_MAIN);
@@ -989,6 +991,7 @@ static bool mapping_page(void) {
     lv_obj_set_pos(back, 4, 4);
     lv_obj_set_size(back, 64, 56);
     lv_obj_set_ext_click_area(back, 12);
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_style_border_width(back, 0, 0);
     lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP, 0);
     look_symbol(back, "back", 32, 28, 34, LOOK_LIGHT);

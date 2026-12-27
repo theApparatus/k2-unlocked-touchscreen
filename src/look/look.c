@@ -337,6 +337,8 @@ static void fill(lv_obj_t *button, lv_color_t color) {
 void look_button(lv_obj_t *button, const char *action, bool selected) {
     fill(button, rgb(on_panel(button) ? LOOK_TILE : LOOK_PANEL));
     enlarge(button);
+    if (action && !strcmp(action, "update_sections"))
+        lv_obj_set_ext_click_area(button, 12);
     if (action && !strcmp(action, "update_check")) { /* It stands in the header. */
         lv_obj_set_pos(button, GRID_WIDTH - 72, GRID_TOP + 4);
         lv_obj_set_size(button, 68, 56);
@@ -536,6 +538,8 @@ static lv_obj_t *strip(int height) {
 }
 
 static lv_obj_t *strip_button(lv_obj_t *bar, int x, int width, const char *action) {
+    /* The margin for touches reaches past the strip, to 80 pixels. */
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_t *target = button(bar, "", x, 4, width, 56, action, false);
     lv_obj_set_pos(target, x, 4);
     lv_obj_set_size(target, width, 56);

@@ -62,8 +62,8 @@ static void tune_row(int row, const char *symbol, const char *name, const char *
         look_text(step, captions[i], 0, (key - font->line_height) / 2, key, font, LOOK_LIGHT,
                   LV_TEXT_ALIGN_CENTER);
     }
-    lv_obj_t *field = button_fixed(card, "", 300 + key, 12, GRID_WIDTH - 12 - 2 * key - 300, key,
-                                   input, false);
+    lv_obj_t *field =
+        button_fixed(card, "", 300 + key, 12, GRID_WIDTH - 12 - 2 * key - 300, key, input, false);
     lv_obj_set_style_border_width(field, 0, 0);
     lv_obj_set_style_bg_opa(field, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(field, LV_OPA_COVER, LV_STATE_PRESSED);
@@ -77,13 +77,11 @@ static bool tune_page(void) {
         return false; /* The original page says what it waits for. */
     look_page();
     ui_tabs(false, "tune");
-    static const char *const names[] = {"Print speed", "Flow ratio"},
-                            *const keys[] = {"speed", "flow"},
-                            *const symbols[] = {"gauge", "droplets"},
-                            *const paths[] = {"status.gcode_move.speed_factor",
-                                              "status.gcode_move.extrude_factor"},
-                            *const signs[] = {"−", "+"},
-                            *const small[] = {"−0.01", "+0.01"};
+    static const char *const
+        names[] = {"Print speed", "Flow ratio"},
+        *const keys[] = {"speed", "flow"}, *const symbols[] = {"gauge", "droplets"},
+        *const paths[] = {"status.gcode_move.speed_factor", "status.gcode_move.extrude_factor"},
+        *const signs[] = {"−", "+"}, *const small[] = {"−0.01", "+0.01"};
     for (int i = 0; i < 2; i++) {
         double value = jnum(app.data, paths[i], 1) * 100, step = i ? 1 : 10;
         char limit[80], less[60], more[60], input[60], shown[20];
@@ -149,8 +147,8 @@ static bool refill_page(void) {
     ui_header("CFS preferences");
     if (B("status.k2_cfs.release_supported")) {
         /* In the header, because the settings can fill the page and this is not one. */
-        lv_obj_t *key = button(app.content, "", GRID_WIDTH - 306, GRID_TOP + 4, 302, 56, "release",
-                               false);
+        lv_obj_t *key =
+            button(app.content, "", GRID_WIDTH - 306, GRID_TOP + 4, 302, 56, "release", false);
         look_placed(key);
         lv_obj_set_pos(key, GRID_WIDTH - 306, GRID_TOP + 4);
         lv_obj_set_size(key, 302, 56);
@@ -165,8 +163,8 @@ static bool refill_page(void) {
     }
     int y = GRID_BODY;
     static const char *const keys[] = {"cfs_auto_refill", "cfs_insertion_read", "cfs_startup_read"},
-                            *const labels[] = {"Auto refill", "Read RFID on insertion",
-                                               "Read RFID at startup"};
+                             *const labels[] = {"Auto refill", "Read RFID on insertion",
+                                                "Read RFID at startup"};
     for (int i = 0; i < 3; i++) {
         char path[64];
         snprintf(path, sizeof(path), "prefs.%s", keys[i]);
@@ -242,9 +240,9 @@ static bool edit_page(void) {
     const char *material = jstr(details, "name", ""), *hex = jstr(details, "color", "");
     snprintf(temperature, sizeof(temperature), "%.0f°C", jnum(details, "nozzle_temp", 0));
     static const char *const labels[] = {"Material", "Color", "Nozzle temp"},
-                            *const symbols[] = {"cfs", "palette", "nozzle-heat"},
-                            *const actions[] = {"route:materials", "route:colors",
-                                                "draft_temperature"};
+                             *const symbols[] = {"cfs", "palette", "nozzle-heat"},
+                             *const actions[] = {"route:materials", "route:colors",
+                                                 "draft_temperature"};
     const char *name = *hex ? color_name(hex) : "";
     const char *values[] = {*material ? material : "Choose material",
                             *name  ? name
@@ -353,9 +351,9 @@ static bool colors_page(void) {
     for (unsigned i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
         char action[16];
         snprintf(action, sizeof(action), "color:%s", colors[i]);
-        lv_obj_t *key =
-            button(app.content, "", GRID_LEFT + (int)(i % 6) * (GRID_WIDTH + GRID_GAP) / 6,
-                   GRID_BODY + (int)(i / 6) * (LOOK_ROW + GRID_GAP), width, LOOK_ROW, action, false);
+        lv_obj_t *key = button(
+            app.content, "", GRID_LEFT + (int)(i % 6) * (GRID_WIDTH + GRID_GAP) / 6,
+            GRID_BODY + (int)(i / 6) * (LOOK_ROW + GRID_GAP), width, LOOK_ROW, action, false);
         look_placed(key);
         lv_obj_set_style_border_width(key, 0, 0);
         lv_obj_set_ext_click_area(key, 6);
@@ -366,7 +364,8 @@ static bool colors_page(void) {
         lv_obj_set_style_bg_color(patch, colour(colors[i]), 0);
         const char *name = color_name(colors[i]);
         look_text(key, name, 0, sample + 3, width,
-                  lv_txt_get_width(name, strlen(name), &font_ui_18, 0, LV_TEXT_FLAG_NONE) > width - 6
+                  lv_txt_get_width(name, strlen(name), &font_ui_18, 0, LV_TEXT_FLAG_NONE) >
+                          width - 6
                       ? &font_ui_16
                       : &font_ui_18,
                   LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
@@ -399,7 +398,8 @@ static bool colors_page(void) {
 static bool mapping_pick_page(void) {
     cJSON *filament = mapping_filament(), *record;
     look_page();
-    const char *wanted = jstr(filament, "type", ""), *wanted_color = color_name(file_color(filament));
+    const char *wanted = jstr(filament, "type", ""),
+               *wanted_color = color_name(file_color(filament));
     char title[128];
     snprintf(title, sizeof(title), "Select filament%s%s%s%s", *wanted_color || *wanted ? ": " : "",
              wanted_color, *wanted_color && *wanted ? " " : "", wanted);
@@ -480,8 +480,8 @@ static bool timezone_page(void) {
             selected_y = y;
             look_symbol(row, "check", GRID_WIDTH - 36, LOOK_ROW / 2, 30, LOOK_LIGHT);
         } else if (active)
-            look_text(row, "Current", GRID_WIDTH - 160, (LOOK_ROW - font_ui_20.line_height) / 2, 140,
-                      &font_ui_20, LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
+            look_text(row, "Current", GRID_WIDTH - 160, (LOOK_ROW - font_ui_20.line_height) / 2,
+                      140, &font_ui_20, LOOK_GRAY, LV_TEXT_ALIGN_RIGHT);
         y += LOOK_ROW + GRID_GAP;
     }
     if (!y) {
@@ -603,10 +603,10 @@ static bool plain_page(const char *route) {
     static const struct {
         const char *route;
         bool (*draw)(void);
-    } pages[] = {{"tune", tune_page},         {"calibration", calibration_page},
-                 {"refill", refill_page},     {"refill_sequence", refill_order_page},
-                 {"edit", edit_page},         {"materials", materials_page},
-                 {"colors", colors_page},     {"timezone", timezone_page},
+    } pages[] = {{"tune", tune_page},           {"calibration", calibration_page},
+                 {"refill", refill_page},       {"refill_sequence", refill_order_page},
+                 {"edit", edit_page},           {"materials", materials_page},
+                 {"colors", colors_page},       {"timezone", timezone_page},
                  {"installed", installed_page}, {"mapping_pick", mapping_pick_page}};
     for (unsigned i = 0; i < sizeof(pages) / sizeof(pages[0]); i++)
         if (!strcmp(route, pages[i].route))

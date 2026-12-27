@@ -4079,7 +4079,8 @@ static void bridge_feature_toggle(bool cloud) {
 }
 
 void views_action(const char *a) {
-    if (look_command(a) || look_key_action(a) || location_action(a) || parts_action(a) || nozzle_brush_action(a))
+    if (look_command(a) || look_key_action(a) || location_action(a) || parts_action(a) ||
+        nozzle_brush_action(a))
         return;
     if (!strcmp(a, "failed_print_continue") || !strcmp(a, "failed_print_cancel")) {
         cJSON *prompt = J("gcode_prompt");

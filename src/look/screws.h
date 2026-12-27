@@ -180,11 +180,13 @@ static void screw_results(bool final) {
              : gain < -tolerance ? "Bed variation increased"
                                  : "No clear improvement",
              *second ? "\n" : "", second);
-    look_steps_remark(gain > tolerance ? "check" : gain < -tolerance ? "warning" : "information",
+    look_steps_remark(gain > tolerance    ? "check"
+                      : gain < -tolerance ? "warning"
+                                          : "information",
                       words);
     if (trial) /* In the place of Cancel, which this result does not have. */
-        look_tile("screwdriver", "Try a small adjustment", WIZARD_LEFT, GRID_ROW, 164, GRID_ROW_HEIGHT,
-                  "screw:trial", TILE_PLAIN);
+        look_tile("screwdriver", "Try a small adjustment", WIZARD_LEFT, GRID_ROW, 164,
+                  GRID_ROW_HEIGHT, "screw:trial", TILE_PLAIN);
     primary("Finish", "screw:exit");
 }
 

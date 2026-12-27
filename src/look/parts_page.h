@@ -7,6 +7,7 @@ static bool look_parts(void) {
     ui_header("Printer parts");
     static const char *const ids[] = {"fans", "sensors"}, *const captions[] = {"Fans", "Sensors"};
     lv_obj_t *track = look_card(GRID_RIGHT + 24, GRID_TOP + 4, 312, 56);
+    lv_obj_add_flag(track, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_style_radius(track, 11, 0);
     lv_obj_set_style_bg_color(track, lv_color_hex(LOOK_BACK), 0);
     for (int i = 0; i < 2; i++) {
@@ -72,7 +73,8 @@ static bool look_parts(void) {
         look_text(row, name, 60, note ? 11 : (height - fit->line_height) / 2,
                   GRID_HALF - 60 - 26 - value, fit, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
         if (note)
-            look_text(row, note, 60, 38, GRID_HALF - 78, &font_ui_17, LOOK_GRAY, LV_TEXT_ALIGN_LEFT);
+            look_text(row, note, 60, 38, GRID_HALF - 78, &font_ui_17, LOOK_GRAY,
+                      LV_TEXT_ALIGN_LEFT);
         y += height + 8;
     }
     return true;
