@@ -3,10 +3,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "tests"))
+from screen_look import NEW_LOOK, at  # noqa: E402
 BINARY = Path(os.environ.get("SCREEN_BINARY", ROOT / "out/host/k2-unlocked-screen"))
 
 def enabled_binary():
@@ -29,7 +32,7 @@ class BedScrewPreview(unittest.TestCase):
             prepared = []
             for step in actions:
                 prepared.append(step)
-                if step == "screw:open" or step == {"tap":[250,418]}:
+                if step == "screw:open" or step == {"tap":at([250,418],[600,418])}:
                     prepared.append("screw:cart")
             actions = prepared
         if acknowledge and "screw:next" in actions:
@@ -51,7 +54,7 @@ class BedScrewPreview(unittest.TestCase):
         return {i["action"]: i for i in items}
 
     def test_real_entry_touch_and_timed_measurement(self):
-        controls = self.render([{"tap":[250,418]}, "screw:next", "screw:next", {"advance_ms":4000}, {"advance_ms":4000}, "screw:next"])
+        controls = self.render([{"tap":at([250,418],[600,418])}, "screw:next", "screw:next", {"advance_ms":4000}, {"advance_ms":4000}, "screw:next"])
         self.assertIn("screw:next", controls)
         self.assertNotIn("screw:turn", controls)
 
@@ -112,18 +115,23 @@ class BedScrewPreview(unittest.TestCase):
         controls = self.render(["screw:open"] + ["screw:next"]*12)
         reset = controls["mesh_reset"]["rect"]
         toggle = controls["screw:toggle_mesh"]["rect"]
-        self.assertEqual(reset[1:],toggle[1:])
-        self.assertEqual(reset[2:],[52,52])
-        self.assertLess(toggle[0]+toggle[2],reset[0])
+        if NEW_LOOK:  # One above the other, at the right edge of the map.
+            self.assertEqual([reset[0],*reset[2:]],[toggle[0],*toggle[2:]])
+            self.assertGreaterEqual(min(reset[2:]),60)
+            self.assertLess(toggle[1]+toggle[3],reset[1])
+        else:
+            self.assertEqual(reset[1:],toggle[1:])
+            self.assertEqual(reset[2:],[52,52])
+            self.assertLess(toggle[0]+toggle[2],reset[0])
         self.assertLess(reset[1]+reset[3],402)
 
     def test_measurement_activity_bar_pulses_without_percentage(self):
         from PIL import Image, ImageChops
         prefix = ["screw:open"] + ["screw:next"]*7
         self.render(prefix)
-        first = Image.open(self.path / "screen.ppm").crop((40,365,754,375)).copy()
+        first = Image.open(self.path / "screen.ppm").crop(at((40,365,754,375),(40,336,754,350))).copy()
         self.render(prefix + [{"advance_ms":700}])
-        last = Image.open(self.path / "screen.ppm").crop((40,365,754,375))
+        last = Image.open(self.path / "screen.ppm").crop(at((40,365,754,375),(40,336,754,350)))
         self.assertIsNotNone(ImageChops.difference(first,last).getbbox())
 
     def test_live_guidance_advances_automatically_without_demo_button(self):
@@ -131,9 +139,9 @@ class BedScrewPreview(unittest.TestCase):
         prefix = ["screw:open"] + ["screw:next"]*5
         controls = self.render(prefix)
         self.assertNotIn("screw:turn", controls)
-        first = Image.open(self.path / "screen.ppm").crop((437,273,777,365)).copy()
+        first = Image.open(self.path / "screen.ppm").crop(at((437,273,777,365),(380,264,776,352))).copy()
         self.render(prefix + [{"advance_ms":6000}])
-        last = Image.open(self.path / "screen.ppm").crop((437,273,777,365))
+        last = Image.open(self.path / "screen.ppm").crop(at((437,273,777,365),(380,264,776,352)))
         self.assertIsNotNone(ImageChops.difference(first,last).getbbox())
 
     def test_cartographer_requires_both_checks_for_live_guidance(self):
@@ -143,23 +151,23 @@ class BedScrewPreview(unittest.TestCase):
         self.assertIn("screw:toggle_cart",controls)
         self.assertIn("screw:confirm_cart",controls)
         self.assertTrue(controls["screw:next"]["enabled"])
-        controls = self.render(prefix + [{"tap":[560,325]}], acknowledge=False)
+        controls = self.render(prefix + [{"tap":at([560,325],[400,422])}], acknowledge=False)
         self.assertTrue(controls["screw:next"]["enabled"])
         fallback = ["screw:open", "screw:cart"] + ["screw:next"]*5
         self.render(fallback, acknowledge=False)
-        first = Image.open(self.path / "screen.ppm").crop((437,273,777,365)).copy()
+        first = Image.open(self.path / "screen.ppm").crop(at((437,273,777,365),(380,264,776,352))).copy()
         self.render(fallback + [{"advance_ms":6000}], acknowledge=False)
-        last = Image.open(self.path / "screen.ppm").crop((437,273,777,365))
+        last = Image.open(self.path / "screen.ppm").crop(at((437,273,777,365),(380,264,776,352)))
         self.assertIsNone(ImageChops.difference(first,last).getbbox())
-        live = prefix + [{"tap":[560,325]}] + ["screw:next"]*4
+        live = prefix + [{"tap":at([560,325],[400,422])}] + ["screw:next"]*4
         self.render(live, acknowledge=False)
-        first = Image.open(self.path / "screen.ppm").crop((437,273,777,365)).copy()
+        first = Image.open(self.path / "screen.ppm").crop(at((437,273,777,365),(380,264,776,352))).copy()
         self.render(live + [{"advance_ms":6000}], acknowledge=False)
-        last = Image.open(self.path / "screen.ppm").crop((437,273,777,365))
+        last = Image.open(self.path / "screen.ppm").crop(at((437,273,777,365),(380,264,776,352)))
         self.assertIsNotNone(ImageChops.difference(first,last).getbbox())
 
     def test_disabling_cartographer_removes_confirmation_and_enables_start(self):
-        controls = self.render(["screw:open", "screw:cart", "screw:next", {"tap":[560,275]}], acknowledge=False)
+        controls = self.render(["screw:open", "screw:cart", "screw:next", {"tap":at([560,275],[600,322])}], acknowledge=False)
         self.assertNotIn("screw:confirm_cart",controls)
         self.assertTrue(controls["screw:next"]["enabled"])
 
@@ -209,7 +217,7 @@ class BedScrewPreview(unittest.TestCase):
             drag = [{"queue_touch":[300,210,True]}, {"queue_touch":[300+dx,210,True]},
                     {"queue_touch":[300+dx,210,False]}]
             self.render(prefix + drag)
-            key = Image.open(self.path / "screen.ppm").convert("RGB").crop((16,296,96,376))
+            key = Image.open(self.path / "screen.ppm").convert("RGB").crop(at((16,296,96,376),(16,288,96,368)))
             coloured = []
             for y in range(80):
                 for x in range(80):
@@ -221,7 +229,11 @@ class BedScrewPreview(unittest.TestCase):
 
     def test_calibration_entry_is_left_and_save_is_right(self):
         controls = self.render([])
-        self.assertLess(controls["screw:open"]["rect"][0], controls["calibrate:save"]["rect"][0])
+        if NEW_LOOK:  # Save stays on the right, the entry has its own row below it.
+            self.assertEqual(controls["calibrate:save"]["rect"][0], 448)
+            self.assertGreater(controls["screw:open"]["rect"][1], controls["calibrate:save"]["rect"][1])
+        else:
+            self.assertLess(controls["screw:open"]["rect"][0], controls["calibrate:save"]["rect"][0])
 
     def test_options_touch_targets_do_not_overlap(self):
         controls = self.render(["screw:open", "screw:options"])

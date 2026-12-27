@@ -3,10 +3,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[4]
+sys.path.insert(0,str(ROOT/'tests'))
+from screen_look import at  # noqa: E402
 BINARY=Path(os.environ.get('SCREEN_BINARY',ROOT/'out/host/k2-unlocked-screen'))
 
 
@@ -57,8 +60,8 @@ class RuntimeWizardUI(unittest.TestCase):
     def test_wizard_uses_full_width_and_footer_buttons_share_edges(self):
         controls,_=self.render(['screw:open','screw:next'])
         left=controls['screw:cancel']['rect'];right=controls['screw:next']['rect']
-        self.assertEqual(left[0],16)
-        self.assertEqual(right[0]+right[2],784)
+        self.assertEqual(left[0],at(16,12))
+        self.assertEqual(right[0]+right[2],at(784,788))
         self.assertEqual(left[1],right[1])
         self.assertEqual(left[3],right[3])
         self.assertNotIn('route:home',controls)
@@ -94,7 +97,7 @@ class RuntimeWizardUI(unittest.TestCase):
         controls,commands=self.render()
         self.assertIn('close',controls)
         self.assertNotIn('screw:exit',controls)
-        self.assertLessEqual(abs(controls['close']['rect'][0]+controls['close']['rect'][2]//2-400),1)
+        self.assertLessEqual(abs(controls['close']['rect'][0]+controls['close']['rect'][2]//2-at(400,548)),1)
         import copy
         inactive=copy.deepcopy(self.data)
         inactive['bed_screws'].update(active=False,revision=99)
@@ -229,12 +232,12 @@ class RuntimeWizardUI(unittest.TestCase):
         from PIL import Image
         self.state(7,message='PR Touch is checking the adjustment')
         self.render()
-        plain=Image.open(self.path/'screen.ppm').crop((16,326,784,356)).convert('RGB')
+        plain=Image.open(self.path/'screen.ppm').crop(at((16,326,784,356),(200,380,610,460))).convert('RGB')
         self.assertFalse(any(min(pixel)>200 for pixel in plain.getdata()))
         self.state(2,message='Bed heat soak: 1:15 remaining',soak_remaining=75,
                    prep_steps=[{'label':'Heat-soaking bed','state':'current'}])
         self.render()
-        soak=Image.open(self.path/'screen.ppm').crop((16,326,784,356)).convert('RGB')
+        soak=Image.open(self.path/'screen.ppm').crop(at((16,326,784,356),(200,380,610,460))).convert('RGB')
         self.assertTrue(any(min(pixel)>200 for pixel in soak.getdata()))
 
     def test_interactive_preview_and_live_status_share_the_same_checklist_layout(self):
@@ -250,10 +253,10 @@ class RuntimeWizardUI(unittest.TestCase):
                     {'label':label,'state':'done' if n<current else 'current' if n==current else 'pending'}
                     for n,label in enumerate(labels)]})
             self.render()
-            live=Image.open(self.path/'screen.ppm').crop((16,96,784,320)).copy()
+            live=Image.open(self.path/'screen.ppm').crop(at((16,96,784,320),(76,90,784,330))).copy()
             self.data['bed_screws']={'enabled':True,'test_runtime':False}
             self.render(['screw:open']+['screw:next']*stage,page='calibration')
-            preview=Image.open(self.path/'screen.ppm').crop((16,96,784,320))
+            preview=Image.open(self.path/'screen.ppm').crop(at((16,96,784,320),(76,90,784,330)))
             self.assertIsNone(ImageChops.difference(live,preview).getbbox(),stage)
 
     def test_config_switch_hides_entry(self):

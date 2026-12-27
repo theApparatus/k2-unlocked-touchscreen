@@ -190,10 +190,37 @@ static void screw_results(bool final) {
     primary("Finish", "screw:exit");
 }
 
+#ifdef BED_SCREW_PREVIEW
+/* A tool of the desktop preview, not in the package. */
+static void screw_options(void) {
+    char model[64], action[40];
+    snprintf(model, sizeof(model), "Model: %s", models[w.model]);
+    for (int i = 0; i < 9; i++) {
+        snprintf(action, sizeof(action), "screw:outcome:%d", i - 3);
+        lv_obj_t *key = button_fixed(app.content,
+                                     i == 0   ? model
+                                     : i == 1 ? "Cartographer fitted"
+                                     : i == 2 ? "PR Touch only"
+                                              : outcomes[i - 3],
+                                     0, 0, 250, LOOK_ROW,
+                                     i == 0   ? "screw:cycle_model"
+                                     : i == 1 ? "screw:cart"
+                                     : i == 2 ? "screw:probe"
+                                              : action,
+                                     i == 0   ? false
+                                     : i == 1 ? w.cartographer
+                                     : i == 2 ? !w.cartographer
+                                              : w.outcome == (Outcome)(i - 3));
+        look_placed(key);
+        lv_obj_set_pos(key, WIZARD_LEFT + i % 3 * 263, GRID_BODY + i / 3 * (LOOK_ROW + GRID_GAP));
+        lv_obj_set_style_border_width(key, 0, 0);
+    }
+    primary("Return to preview", "screw:resume");
+}
+#endif
+
 static void status_view(void);
 static bool look_screws(const char *title) {
-    if (w.stage == OPTIONS) /* A tool of the desktop preview */
-        return false;
     look_page();
     look_steps_header(title, 0, 0);
     if (w.stage == FAILURE) {
@@ -222,6 +249,10 @@ static bool look_screws(const char *title) {
         screw_results(w.stage != BASELINE);
     else if (w.stage == ADJUST)
         screw_adjustment();
+#ifdef BED_SCREW_PREVIEW
+    else if (w.stage == OPTIONS)
+        screw_options();
+#endif
     else
         status_view();
     return true;
