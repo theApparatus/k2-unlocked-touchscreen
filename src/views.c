@@ -2968,7 +2968,7 @@ static void software_details(const char *id, const char *version, const char *no
                 y = size.y + 16;
             } else {
                 row(app.release_list, y, name, "›", component_version, action);
-                y += SETTINGS_ROW_HEIGHT + 8;
+                y += SETTINGS_ROW_HEIGHT + look_gap(8);
             }
             release_page(name, component_version, body, NULL);
             index++;
@@ -3039,7 +3039,7 @@ static void review_packages(void) {
             row(list, y, name, "›", version, action);
         } else
             row(list, y, name, "", version, NULL);
-        y += SETTINGS_ROW_HEIGHT + 3;
+        y += SETTINGS_ROW_HEIGHT + look_gap(3);
     }
     release_select(-1);
     app.update_install_status = text(app.release_list, "", 24, 328, 664, &font_ui_16, true);

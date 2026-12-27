@@ -75,6 +75,8 @@ const char *look_image(const char *path);
 #define look_on() true
 void look_init(void);
 lv_color_t look_accent(const char *preference);
+#define look_gap(original) GRID_GAP /* Between rows of a list */
+enum { look_cover_lift = 7 };
 void look_touch_area(cJSON *item, lv_obj_t *object);
 void look_box(lv_obj_t *object, bool selected);
 void look_button(lv_obj_t *button, const char *action, bool selected);
@@ -156,6 +158,8 @@ void look_full_screen(const char *symbol, const char *title, const char *detail,
 static inline void look_nothing(void) {}
 #define look_init() look_nothing()
 #define look_accent(preference) (app.accent)
+#define look_gap(original) (original)
+enum { look_cover_lift = 0 };
 #define look_touch_area(item, object) ((void)0)
 #define look_box(object, selected) look_nothing()
 #define look_button(button, action, selected) look_nothing()

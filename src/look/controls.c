@@ -378,7 +378,7 @@ lv_obj_t *look_bottom_button(lv_obj_t *parent, const char *label, int y, int hei
     if (!label || !*label || starts(label, "icon:") || app.keyboard_visible || app.number_open)
         return NULL;
     bool page = parent == app.content && y >= 340 && height >= 56;
-    bool dialog = app.overlay && parent == app.body && y >= 270;
+    bool dialog = app.overlay && (parent == app.body || parent == app.release_list) && y >= 270;
     if (!page && !dialog)
         return NULL;
     lv_obj_t *key;

@@ -125,7 +125,8 @@ ORIGINALS = {
         mapping_ready display_view objects_view plate_event preview_placeholder views_render
         page_progress edit_view materials_view colors_view tune_view calibration_view mapping_pick
         refill_view refill_group refill_sequence timezone_view history_view software_inventory
-        temperature_sheet keyboard_draw""",
+        temperature_sheet keyboard_draw software_details review_packages""",
+    "src/print_head.c": "cover_note",
     "src/mesh.c": "mesh_view bump_button",
     "src/parts.c": "parts_view group_tabs name_tag",
     "features/first_run/screens.c": """feature_rows feature_view experimental_view calibration_timeline

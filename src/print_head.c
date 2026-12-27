@@ -76,6 +76,8 @@ static void ribs(lv_obj_t *parent) {
 /* People first see the head with its cover on. */
 static void cover_note(lv_obj_t *picture, int size, double left, double width, double top) {
     lv_point_t at = print_head_spot(size, left, top);
+    if (width >= .5)
+        at.y -= look_cover_lift; /* Larger letters there, right above the ribs. */
     words(picture, "Cover off", at.x, at.y, lround(width * CLOSE_W * size), &font_ui_13,
           LV_TEXT_ALIGN_CENTER, true);
 }
