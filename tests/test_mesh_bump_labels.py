@@ -5,7 +5,7 @@ import unittest
 from PIL import Image
 
 import test_native_ui
-from test_mesh_palette import PLOT, preview_case
+from test_mesh_palette import LABEL, PLOT, preview_case
 
 
 @unittest.skipUnless(test_native_ui.BINARY.exists(), "Build the native application before UI tests")
@@ -53,7 +53,7 @@ class MeshBumpLabels(unittest.TestCase):
     def dark_labels(self, image):
         """Count separate label boxes by their background colour."""
         mask = Image.new("L", image.size)
-        mask.putdata([255 if pixel == (7, 9, 12) else 0 for pixel in image.getdata()])
+        mask.putdata([255 if pixel == LABEL else 0 for pixel in image.getdata()])
         count = 0
         while mask.getbbox():
             seed = next(i for i, value in enumerate(mask.getdata()) if value)

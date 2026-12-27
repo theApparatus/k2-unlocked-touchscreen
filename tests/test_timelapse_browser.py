@@ -11,6 +11,7 @@ from PIL import Image, ImageChops
 
 import action_policy
 import test_native_ui
+from screen_look import at
 import test_service
 
 
@@ -159,9 +160,9 @@ class RecordingUITests(unittest.TestCase):
 
 def pull(*, start=122, distance=120, release=True):
     points = [start + distance * i // 10 for i in range(11)]
-    steps = [{"queue_touch": [350, y, True]} for y in points]
+    steps = [{"queue_touch": [500, y, True]} for y in points]
     if release:
-        steps.append({"queue_touch": [350, points[-1], False]})
+        steps.append({"queue_touch": [500, points[-1], False]})
     return steps
 
 
@@ -242,7 +243,9 @@ class PullRefreshUITests(unittest.TestCase):
                     path = "4.gcode" if page == "files" else "4.mp4"
                     first_rows.append(next(
                         item["rect"][1] for item in items
-                        if item["action"].startswith("file_delete:")
+                        # The new look has no Delete in the rows of print files.
+                        if item["action"].startswith(
+                            at("file_delete:", "file_open:" if page == "files" else "file_delete:"))
                         and json.loads(item["action"].split(":", 1)[1])["path"] == path
                     ))
                 top, down, up = first_rows

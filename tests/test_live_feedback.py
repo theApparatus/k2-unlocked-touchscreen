@@ -13,6 +13,7 @@ import action_policy
 import gcode_metadata
 import platform_services
 import test_native_ui
+from screen_look import original_look
 import test_service
 from service import Moonraker
 from PIL import Image
@@ -408,6 +409,7 @@ class NativeFeedback(unittest.TestCase):
     setUp = test_native_ui.NativeUI.setUp
     render = test_native_ui.NativeUI.render
 
+    @original_look("the way back moved to the top of the page")
     def test_mapping_buttons_align_with_their_columns(self):
         items, _ = self.render("file", ["review_mapping"])
         back = next(i for i in items if i["action"] == "back")

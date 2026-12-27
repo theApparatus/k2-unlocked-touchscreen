@@ -240,3 +240,7 @@ for name, size in (("status-printer-base", (264, 264)),
             illustration = illustration.crop(bounds)
         illustration.thumbnail(size, Image.Resampling.LANCZOS)
         illustration.save(out / f"{name}.png")
+
+# The look in src/look has its own fonts and icons, made from the same inventory.
+import runpy
+runpy.run_path(str(root / "assets/look/build.py"))["build"](a.dependencies, icons, out)

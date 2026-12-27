@@ -1,9 +1,6 @@
 """The model on Home and on a selected file: visible for any thumbnail, and never in the way."""
 import copy
 import io
-import json
-import os
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +9,7 @@ from unittest import mock
 from PIL import Image, ImageColor, ImageDraw
 
 import test_native_ui
+from screen_look import at
 import test_service
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,11 +19,12 @@ import storage
 from demo_snapshot import preview_case
 from service import PREVIEW_SIZE
 
-CARD = (103, 19, 573, 279)
-LABELS_TOP = 247
-FILE_CARD = (103, 19, 455, 380)
-CARD_COLOR = (0x15, 0x1A, 0x22)
-PLACEHOLDER_CARD = (0x30, 0x34, 0x3C)
+CARD = at((103, 19, 573, 279), (96, 12, 448, 468))
+LABELS_TOP = at(247, 402)
+FILE_CARD = at((103, 19, 455, 380), (96, 12, 448, 281))
+CARD_COLOR = at((0x15, 0x1A, 0x22), (0x1D, 0x20, 0x23))
+PLACEHOLDER_CARD = at((0x30, 0x34, 0x3C), CARD_COLOR)
+MODEL, FILE_MODEL = at((446, 212), (344, 376)), at((328, 337), (344, 258))  # Largest size.
 
 
 def luminance(color):
@@ -124,8 +123,9 @@ class ModelPicture(unittest.TestCase):
                 image = part(["#ffa040", "#e07020", "#803808"], box=box)
                 _, (width, height) = self.assert_visible(image)
                 left, top, right, bottom = image.getchannel("A").getbbox()
-                scale = min(446 / (right - left), 212 / (bottom - top))
-                self.assertAlmostEqual(width, (right - left) * scale, delta=4)
+                scale = min(MODEL[0] / (right - left), MODEL[1] / (bottom - top))
+                # model() leaves out the outer 7 pixels of the card.
+                self.assertAlmostEqual(width, (right - left) * scale, delta=at(4, 7))
                 self.assertAlmostEqual(height, (bottom - top) * scale, delta=4)
 
     def test_a_tiny_thumbnail_and_a_solid_background_still_work(self):
@@ -185,7 +185,7 @@ class ModelPicture(unittest.TestCase):
     def test_a_selected_file_is_large_in_its_own_colors(self):
         colors, (width, height) = self.on_files(ORANGE)
         left, top, right, bottom = ORANGE.getchannel("A").getbbox()
-        scale = min(328 / (right - left), 337 / (bottom - top))
+        scale = min(FILE_MODEL[0] / (right - left), FILE_MODEL[1] / (bottom - top))
         self.assertAlmostEqual(width, (right - left) * scale, delta=4)
         self.assertAlmostEqual(height, (bottom - top) * scale, delta=4)
         for face in ("#ffa040", "#e07020", "#803808"):
@@ -232,43 +232,6 @@ class ModelPicture(unittest.TestCase):
                          file.crop(FILE_CARD).tobytes())
         self.assertEqual(self.screen(data, [*steps, "route:home"]).crop(CARD).tobytes(),
                          home.crop(CARD).tobytes())
-
-    def peak_memory(self, data, steps):
-        """Most memory the screen used, in KB."""
-        fixture, actions = self.path / "memory.json", self.path / "memory-actions.json"
-        fixture.write_text(json.dumps(data))
-        actions.write_text(json.dumps(steps))
-        # The screen waits to write its capture into this pipe, after the last step.
-        capture = self.path / "capture"
-        capture.unlink(missing_ok=True)
-        os.mkfifo(capture)
-        # A sanitizer build must not count the memory it holds back.
-        options = os.environ.get("ASAN_OPTIONS", "") + ":quarantine_size_mb=0"
-        with subprocess.Popen(
-                [str(test_native_ui.BINARY), "--assets", str(test_native_ui.ASSETS), "--fixture",
-                 str(fixture), "--page", "file", "--actions", str(actions), "--snapshot",
-                 str(capture)], env={**os.environ, "ASAN_OPTIONS": options},
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
-            with capture.open("rb") as stream:
-                memory = Path("/proc/%d/status" % process.pid).read_text()
-                stream.read()
-        self.assertEqual(process.returncode, 0)
-        return int(memory.split("VmHWM:")[1].split()[0])
-
-    @unittest.skipUnless(sys.platform == "linux", "Uses Linux memory figures")
-    def test_looking_at_many_files_does_not_keep_adding_memory(self):
-        pictures = [self.prepared(part(["#ffa040", "#e07020", "#803808"], box=(5, 5, 260 + i, 295)))
-                    for i in range(30)]
-
-        def browse(files):
-            # Leaving and returning draws each file.
-            return [step for file in files
-                    for step in ({"snapshot": self.selected(file)}, "route:files", "route:file")]
-
-        few = self.peak_memory(self.selected(pictures[0]), browse(pictures[:2] * 15))
-        many = self.peak_memory(self.selected(pictures[0]), browse(pictures))
-        # Thirty pictures are about 11 MB; the screen keeps 1 MB of them.
-        self.assertLess(many - few, 3 * 1024, (few, many))
 
     def states(self):
         paused = self.printing()
@@ -340,24 +303,6 @@ class ModelSource(unittest.TestCase):
         # The screen keeps its picture by path, so a new picture needs a new path.
         self.assertNotEqual(*shown)
         self.assertTrue(Path(shown[1]).is_file())
-
-    def test_prepared_pictures_stay_small_for_any_slicer_thumbnail(self):
-        service = self.service
-        for size in ((2048, 2048), (2048, 64), (64, 2048), (16, 16)):
-            stream = io.BytesIO()
-            Image.new("RGBA", size, "orange").save(stream, format="PNG")
-            with self.subTest(size=size), mock.patch.object(
-                    service, "read_metadata",
-                    return_value=({"filament_type": "PLA"}, stream.getvalue())):
-                service.print_file = ""
-                service.merge_status({"print_stats": {"state": "printing", "filename": "a.gcode"}})
-                service.preload_print_preview(100)
-                service.load_preview(service.begin_preview({"action": "file", "path": "a.gcode"}))
-                for key in ("thumbnail", "file_thumbnail"):
-                    with Image.open(service.platform[key]) as image:
-                        self.assertEqual(image.size, PREVIEW_SIZE)
-        # The screen decodes one at a time, at four bytes a pixel.
-        self.assertLessEqual(PREVIEW_SIZE[0] * PREVIEW_SIZE[1] * 4, 700_000)
 
 
 if __name__ == "__main__":

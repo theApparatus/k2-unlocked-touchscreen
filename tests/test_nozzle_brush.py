@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 import action_policy
 import test_native_ui
+from screen_look import at
 import test_service
 from gcode_prompts import GcodePrompts
 
@@ -211,13 +212,29 @@ class ScreenTests(unittest.TestCase):
                 self.assertEqual(after, self.picture(
                     data, [{"advance_ms": 300}, step, {"advance_ms": 1100}]))
 
+    def test_the_arrow_waits_until_the_brush_has_moved_out_of_its_way(self):
+        from PIL import Image
+
+        left, top, size = at((103, 66, 280), (96, 88, 276))
+        data, white = self.with_stage("brushing"), (0xe4, 0xe6, 0xec)
+        shown = []
+        for frame in (0, 5):
+            self.render("nozzle_brush", [{"advance_ms": 67 * frame}] if frame else [], data)
+            with Image.open(self.path / "screen.ppm") as screen:
+                shown.append(sum(screen.getpixel((left + size * x // 100, top + size * 91 // 100))
+                                 == white for x in range(40, 61)))
+        self.assertEqual(shown[0], 0)  # The brush comes in from below, through this line.
+        self.assertGreater(shown[1], 15)
+
     def test_buttons_answer_while_the_brush_moves(self):
         data = self.with_stage("brushing")
-        for step, x in (("CANCEL", 207), ("REHEAT", 440), ("DONE", 672)):
-            for at in (40, 900, 1580, 2500):
-                with self.subTest(step=step, at=at):
+        for step, x in at(
+                (("CANCEL", 207), ("REHEAT", 440), ("DONE", 672)),
+                (("CANCEL", 372), ("REHEAT", 540), ("DONE", 708))):
+            for moment in (40, 900, 1580, 2500):
+                with self.subTest(step=step, at=moment):
                     _, commands = self.buttons(
-                        "nozzle_brush", [{"advance_ms": at}, {"tap": [x, 414]}], data)
+                        "nozzle_brush", [{"advance_ms": moment}, {"tap": [x, 414]}], data)
                     self.assertEqual(
                         commands, [{"action": "nozzle_brush_control", "step": step}])
 

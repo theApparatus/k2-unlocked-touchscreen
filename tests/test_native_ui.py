@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from screen_look import at, original_look
 from test_service import Service, status, settings
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -237,7 +238,7 @@ class NativeUI(unittest.TestCase):
       {'name':'Camera','version':'2.0-r1','installed':'1.0-r0'},
       {'name':'Camera Support','version':'2.0-r1','installed':''}]}
   items,_=self.render('update')
-  self.assert_rect(items,'update_check',[721,15,56,56])
+  self.assert_rect(items,'update_check',at([721,15,56,56],[731,15,56,56]))
   self.assertTrue({'update_check','update_help','route:installed','update_review'} <=
                   {item['action'] for item in items})
   items,commands=self.render('update',['update_review'])
@@ -327,7 +328,7 @@ class NativeUI(unittest.TestCase):
   rects={i['action']:i['rect'] for i in items if i['enabled']}
   self.assertIn('update_check',rects)
   for index,action in enumerate(rows):
-   self.assertEqual(rects[action],[103,88+94*index,674,78])
+   self.assertEqual(rects[action],at([103,88+94*index,674,78],[96,88+94*index,692,78]))
 
  def test_log_export_blocks_navigation_and_restores_logs_page(self):
   busy=copy.deepcopy(self.data)
@@ -985,11 +986,11 @@ while True:
 
  def test_idle_home_has_history_shortcut_and_right_column_cfs(self):
   items,_=self.render()
-  self.assert_rect(items,'route:history',[517,19,56,56])
-  self.assert_rect(items,'home_filament_strip',[591,289,190,80])
-  self.assert_rect(items,'open_files',[103,391,470,70])
-  self.assert_rect(items,'home_fans',[691,391,90,70])
-  self.assert_rect(items,'{"action":"light"}',[591,391,90,70])
+  self.assert_rect(items,'route:history',at([517,19,56,56],[460,376,76,92]))
+  self.assert_rect(items,'home_filament_strip',at([591,289,190,80],[460,276,328,88]))
+  self.assert_rect(items,'open_files',at([103,391,470,70],[628,376,160,92]))
+  self.assert_rect(items,'home_fans',at([691,391,90,70],[706,176,82,88]))
+  self.assert_rect(items,'{"action":"light"}',at([591,391,90,70],[544,376,76,92]))
 
  def test_idle_home_hides_print_messages_during_filament_unload(self):
   from PIL import Image
@@ -1004,8 +1005,8 @@ while True:
 
  def test_home_history_shortcut_opens_status_log_without_printer_commands(self):
   self.data['events']=[{'id':1,'title':'Heaters are off','time':1700000000,'fault':False}]
-  items,commands=self.render(actions=[{'tap':[545,47]}])
-  self.assert_rect(items,'route:history',[103,16,337,64])
+  items,commands=self.render(actions=[{'tap':at([545,47],[498,420])}])
+  self.assert_rect(items,'route:history',at([103,16,337,64],[100,16,338,56]))
   self.assertIn('route:errors',{i['action'] for i in items})
   self.assertEqual(commands,[])
 
@@ -1016,15 +1017,15 @@ while True:
   def status_image(actions):
    items,commands=self.render(actions=actions)
    self.assertEqual(commands,[])
-   self.assert_rect(items,'route:history',[103,289,470,80])
+   self.assert_rect(items,'route:history',at([103,289,470,80],[460,12,328,152]))
    with Image.open(self.path/'screen.ppm') as screen:
-    return screen.crop((103,289,521,369))
+    return screen.crop(at((103,289,521,369),(470,96,780,130)))
   idle=status_image([])
   self.assertEqual(status_image([{'advance_ms':1800}]).tobytes(),idle.tobytes())
-  hold=[{'queue_touch':[300,329,True]},{'advance_ms':700},{'advance_ms':1200}]
+  hold=[{'queue_touch':at([300,329,True],[600,110,True])},{'advance_ms':700},{'advance_ms':1200}]
   self.assertNotEqual(status_image(hold).tobytes(),idle.tobytes())
-  self.assertEqual(status_image(hold+[{'queue_touch':[300,329,False]}]).tobytes(),idle.tobytes())
-  items,_=self.render(actions=[{'tap':[300,329]}])
+  self.assertEqual(status_image(hold+[{'queue_touch':at([300,329,False],[600,110,False])}]).tobytes(),idle.tobytes())
+  items,_=self.render(actions=[{'tap':at([300,329],[600,110])}])
   self.assertIn('route:errors',{i['action'] for i in items})
 
  def test_print_messages_remain_visible_and_clear_when_returning_to_idle(self):
@@ -1035,14 +1036,15 @@ while True:
     data['status']['print_stats']['state']=state
     data['print_stage']='Heating the nozzle'
     items,_=self.render(data=data)
-    self.assert_rect(items,'route:history',[103,289,470,80])
-    with Image.open(self.path/'screen.ppm') as screen: before=screen.crop((103,289,521,369)).tobytes()
+    self.assert_rect(items,'route:history',at([103,289,470,80],[460,12,328,152]))
+    message=at((103,289,521,369),(470,96,780,130))
+    with Image.open(self.path/'screen.ppm') as screen: before=screen.crop(message).tobytes()
     updated=copy.deepcopy(data);updated['print_stage']='Heaters are off'
     self.render(actions=[{'snapshot':updated}],data=data)
-    with Image.open(self.path/'screen.ppm') as screen: self.assertNotEqual(screen.crop((103,289,521,369)).tobytes(),before)
+    with Image.open(self.path/'screen.ppm') as screen: self.assertNotEqual(screen.crop(message).tobytes(),before)
     idle=copy.deepcopy(updated);idle['status']['print_stats']['state']='standby'
     items,_=self.render(actions=[{'snapshot':idle}],data=data)
-    self.assert_rect(items,'route:history',[517,19,56,56])
+    self.assert_rect(items,'route:history',at([517,19,56,56],[460,376,76,92]))
     with Image.open(self.path/'screen.ppm') as screen: returned=screen.tobytes()
     idle['print_stage']=''
     self.render(data=idle)
@@ -1076,13 +1078,13 @@ while True:
   full['status']['virtual_sdcard']['progress']=1
   self.render(actions=[{'snapshot':full}],data=data)
   screen=Image.open(self.path/'screen.ppm').convert('RGB')
-  self.assertEqual(len(screen.crop((117,247,345,274)).getcolors()),1)
-  percent=screen.crop((103,416,163,459))
+  self.assertEqual(len(screen.crop(at((117,247,345,274),(660,20,780,60))).getcolors()),1)
+  percent=screen.crop(at((103,416,163,459),(470,20,650,90)))
   background=Image.new('RGB',percent.size,percent.getpixel((0,0)))
   bounds=ImageChops.difference(percent,background).getbbox()
   self.assertIsNotNone(bounds)
   self.assertGreater(bounds[2],46)
-  self.assertLessEqual(bounds[3],25)
+  self.assertLessEqual(bounds[3],at(25,60))
 
  def test_home_fans_is_disabled_until_printer_ready(self):
   ready,_=self.render()
@@ -1158,10 +1160,14 @@ while True:
 
  def test_filament_slots_and_footer_use_current_native_geometry(self):
   items,_=self.render('filament')
-  expected={'slot:A':[103,88,123,240],'slot:D':[502,88,123,240],
-            'slot:E':[651,88,126,240],'edit_slot':[147,398,110,68],
-            'load':[269,398,190,68],'unload':[471,398,190,68],
-            'route:refill':[673,398,64,68]}
+  expected=at({'slot:A':[103,88,123,240],'slot:D':[502,88,123,240],
+               'slot:E':[651,88,126,240],'edit_slot':[147,398,110,68],
+               'load':[269,398,190,68],'unload':[471,398,190,68],
+               'route:refill':[673,398,64,68]},
+              {'slot:A':[96,88,128,276],'slot:D':[519,88,128,276],
+               'slot:E':[660,88,128,276],'route:refill':[292,376,76,92],
+               'edit_slot':[376,376,76,92],'unload':[460,376,160,92],
+               'load':[628,376,160,92]})
   for action,rect in expected.items():self.assert_rect(items,action,rect)
 
  def test_filament_stuck_is_separate_from_unload(self):
@@ -1300,12 +1306,13 @@ while True:
    with self.subTest(page=page):
     self.assertFalse(any(i['action']=='back' for i in items))
     if page!='files':
-     tabs=[i for i in items if i['action'].startswith('route:') and i['rect'][0]>=103 and i['rect'][1]==16]
+     tabs=[i for i in items if i['action'].startswith('route:') and i['rect'][0]>=96 and i['rect'][1]==16]
      self.assertEqual(len(tabs),6)
-     for item in tabs:self.assertEqual(item['rect'][3],64)
+     for item in tabs:self.assertEqual(item['rect'][3],at(64,56))
 
  def test_subpage_back_returns_to_previous_tab(self):
-  for root,page in (('network','wifi'),('settings','display'),('files','file')):
+  # The new look shows a chosen file beside the list, so there is no page to go back from.
+  for root,page in (('network','wifi'),('settings','display'),*at((('files','file'),),())):
    items,_=self.render(root,['route:'+page])
    self.assertTrue(any(i['action']=='back' for i in items))
    items,commands=self.render(root,['route:'+page,'back'])
@@ -1315,7 +1322,7 @@ while True:
  def test_settings_tabs_and_files_timelapse_navigation(self):
   items,_=self.render('settings')
   tabs=[item['action'] for item in items if item['action'].startswith('route:')
-        and item['rect'][0]>=103 and item['rect'][1]==16]
+        and item['rect'][0]>=96 and item['rect'][1]==16]
   self.assertEqual(tabs,['route:settings','route:network','route:storage',
                          'route:software','route:hardware','route:system'])
   storage,_=self.render('storage')
@@ -1323,7 +1330,7 @@ while True:
   self.assertFalse(any(item['action']=='toggle_timelapse' for item in storage))
   files,commands=self.render('home',['open_files'])
   tabs=[item['action'] for item in files if item['action'].startswith('route:')
-        and item['rect'][0]>=103 and item['rect'][1]==16]
+        and item['rect'][0]>=96 and item['rect'][1]==16]
   self.assertEqual(tabs,['route:files','route:recordings'])
   self.assertEqual(commands,[{'action':'files','source':'gcodes'}])
   recordings,commands=self.render('files',['route:recordings'])
@@ -1511,8 +1518,8 @@ while True:
   items,commands=self.render(actions=steps)
   self.assertTrue({'route:home','route:settings','restart:firmware','restart:klipper'} <= {i['action'] for i in items})
   self.assertFalse(any(i['action']=='back' for i in items))
-  self.assert_rect(items,'restart:klipper',[103,379,296,70])
-  self.assert_rect(items,'restart:firmware',[481,379,296,70])
+  self.assert_rect(items,'restart:klipper',at([103,379,296,70],[460,376,160,92]))
+  self.assert_rect(items,'restart:firmware',at([481,379,296,70],[628,376,160,92]))
   self.assertEqual(commands,[])
   for action,command in [('restart:firmware','firmware_restart'),('restart:klipper','restart')]:
    _,commands=self.render(actions=steps+[action,'close'])
@@ -1527,15 +1534,15 @@ while True:
     generic=copy.deepcopy(self.data)
     generic['status']['webhooks']={'state':state}
     self.render('printer_status',data=generic)
-    region=(385,125,777,363)
+    region=at((385,125,777,363),(384,88,788,364))
     before=Image.open(self.path/'screen.ppm').crop(region).tobytes()
     fault=copy.deepcopy(generic)
     fault['status']['webhooks']['state_message']='Heater verification failed. Inspect the heater.'
     items,_=self.render('printer_status',data=fault)
     detail=Image.open(self.path/'screen.ppm').crop(region).tobytes()
     self.assertTrue(detail!=before,'Authoritative fault text should change the recovery body')
-    self.assert_rect(items,'restart:klipper',[103,379,296,70])
-    self.assert_rect(items,'restart:firmware',[481,379,296,70])
+    self.assert_rect(items,'restart:klipper',at([103,379,296,70],[460,376,160,92]))
+    self.assert_rect(items,'restart:firmware',at([481,379,296,70],[628,376,160,92]))
     stale=copy.deepcopy(fault);stale['connected']=False
     self.render('printer_status',[{'snapshot':stale}],fault)
     self.assertTrue(Image.open(self.path/'screen.ppm').crop(region).tobytes()==before,'Disconnected status must restore the generic body')
@@ -1545,24 +1552,24 @@ while True:
   data=copy.deepcopy(self.data)
   data['status']['webhooks']={'state':'shutdown'}
   self.render('printer_status',data=data)
-  buttons=(103,379,777,449)
+  buttons=at((103,379,777,449),(96,366,788,480))
   before=Image.open(self.path/'screen.ppm').crop(buttons).tobytes()
   data['status']['webhooks']['state_message']='Heater verification failed. Inspect the heater. '*40
   items,commands=self.render('printer_status',data=data)
   self.assertEqual(commands,[])
-  self.assert_rect(items,'restart:klipper',[103,379,296,70])
-  self.assert_rect(items,'restart:firmware',[481,379,296,70])
+  self.assert_rect(items,'restart:klipper',at([103,379,296,70],[460,376,160,92]))
+  self.assert_rect(items,'restart:firmware',at([481,379,296,70],[628,376,160,92]))
   self.assertTrue(Image.open(self.path/'screen.ppm').crop(buttons).tobytes()==before,'Long detail overlaps the restart buttons')
 
  def test_long_recovery_fault_keeps_scroll_position_after_snapshot(self):
   from PIL import Image
   data=copy.deepcopy(self.data)
   data['status']['webhooks']={'state':'shutdown','state_message':'Heater verification failed. Inspect the heater. '*40}
-  region=(127,187,727,354)
+  region=at((127,187,727,354),(390,100,770,350))
   self.render('printer_status',data=data)
   top=Image.open(self.path/'screen.ppm').crop(region).tobytes()
-  drag=[{'queue_touch':[400,y,True]} for y in (330,310,290,270,250,230,210)]
-  drag.append({'queue_touch':[400,210,False]})
+  drag=[{'queue_touch':[500,y,True]} for y in (330,310,290,270,250,230,210)]
+  drag.append({'queue_touch':[500,210,False]})
   self.render('printer_status',drag,data)
   scrolled=Image.open(self.path/'screen.ppm').crop(region).tobytes()
   self.assertNotEqual(scrolled,top)
@@ -1637,9 +1644,9 @@ while True:
   actions={item['action'] for item in items}
   self.assertTrue({'route:history','route:errors','error_event:41','error_event:42'} <= actions)
   self.assertNotIn('back',actions)
-  self.assert_rect(items,'route:history',[103,16,337,64])
-  self.assert_rect(items,'route:errors',[440,16,337,64])
-  self.assert_rect(items,'error_event:42',[103,96,673,78])
+  self.assert_rect(items,'route:history',at([103,16,337,64],[100,16,338,56]))
+  self.assert_rect(items,'route:errors',at([440,16,337,64],[446,16,338,56]))
+  self.assert_rect(items,'error_event:42',at([103,96,673,78],[96,96,691,78]))
   items,_=self.render('history',data=data)
   self.assertTrue({'route:history','route:errors'} <= {item['action'] for item in items})
   self.assertFalse(any(item['action']=='back' for item in items))
@@ -1689,7 +1696,7 @@ while True:
   data['events']=[{'id':41,'title':'Printer error','detail':'Heater fault','time':1700000000,'fault':True}]
   data['notices']=[data['events'][0]]
   items,_=self.render('home',[{'snapshot':data}],self.data)
-  self.assert_rect(items,'route:errors',[4,391,76,70])
+  self.assert_rect(items,'route:errors',at([4,391,76,70],[4,368,76,100]))
   self.assertFalse(any(item['action']=='notice_ack:41' for item in items))
   items,commands=self.render('home',['route:errors'],data)
   self.assertIn('error_event:41',{item['action'] for item in items})
@@ -1700,7 +1707,7 @@ while True:
   data['events']=[{'id':41,'title':'Loading filament failed','detail':'CFS jammed','time':1700000000,'fault':True,'silent':True}]
   data['notices']=data['events'][:]
   items,_=self.render('home',data=data)
-  self.assert_rect(items,'route:errors',[4,391,76,70])
+  self.assert_rect(items,'route:errors',at([4,391,76,70],[4,368,76,100]))
   self.assertFalse(any(item['action']=='notice_ack:41' for item in items))
   data['events']=[{'id':42,'title':'Wi-Fi connection failed','detail':'Incorrect password','time':1700000001,'fault':False}]
   data['notices']=data['events'][:]
@@ -1736,8 +1743,8 @@ while True:
   data['status']['print_stats']['state']='printing'
   data['settings']['bed_mesh']={}
   items,_=self.render('move',data=data)
-  rectangles=[item['rect'] for item in items if item['action'] in ('route:home','route:mesh') and item['rect'][0]>=103]
-  self.assertEqual(rectangles,[[103,391,296,70],[481,391,296,70]])
+  rectangles=[item['rect'] for item in items if item['action'] in ('route:home','route:mesh') and item['rect'][0]>=96]
+  self.assertEqual(rectangles,at([[103,391,296,70],[481,391,296,70]],[[96,391,304,70],[484,391,304,70]]))
 
  def test_wifi_scan_remains_available_without_klipper(self):
   starting=copy.deepcopy(self.data);starting['connected']=False
@@ -1938,8 +1945,9 @@ while True:
   discovered['platform']['printer_image']=str(ASSETS/'printer-with-cfs-base.png')
   self.render(actions=[{'snapshot':discovered}],data=data)
   after=Image.open(self.path/'screen.ppm')
-  self.assertNotEqual(before.crop((120,50,540,150)).tobytes(),after.crop((120,50,540,150)).tobytes())
-  self.assertEqual(before.crop((120,180,540,360)).tobytes(),after.crop((120,180,540,360)).tobytes())
+  roof,body=at((120,50,540,150),(110,40,440,150)),at((120,180,540,360),(110,200,440,450))
+  self.assertNotEqual(before.crop(roof).tobytes(),after.crop(roof).tobytes())
+  self.assertEqual(before.crop(body).tobytes(),after.crop(body).tobytes())
 
  def test_cfs_startup_keeps_browsing_but_rechecks_start_on_the_mapping_page(self):
   self.service.status['box']={'cfs_ready':False,'startup_phase':'initializing'}
@@ -1979,8 +1987,8 @@ while True:
   gray=render_home(empty,discovery)
   partial=snapshot(boxes=[first,second],slots=[{'index':0,'present':True,'color':'FF0000','material':'PLA'}])
   coloured=render_home(partial,empty)
-  artwork=(120,50,540,150)
-  sidebar=(0,390,84,468)
+  artwork=at((120,50,540,150),(110,40,440,150))
+  sidebar=(0,at(390,368),84,468)
   self.assertNotEqual(gray.crop(artwork).tobytes(),coloured.crop(artwork).tobytes())
   items,commands=self.render('filament',['unit:2'],partial)
   self.assertEqual([i['action'] for i in items if i['action'].startswith('slot:2')],
@@ -2161,17 +2169,17 @@ while True:
   data['filament_activity']=None
   items,_=self.render('filament',['unit:2'],data)
   x,y,w,h=next(item['rect'] for item in items if item['action']=='slot:2B')
-  cx,cy=x+w//2,y+75  # One CFS: the reel sits above its color name.
+  cx,cy=x+w//2,y+at(75,52)  # One CFS: the reel sits above its color name.
   bounds=(cx-35,cy-35,cx+35,cy+35)
   with Image.open(self.path/'screen.ppm') as screen:
    empty=screen.crop(bounds).tobytes()
   data['filament_activity']={'action':'rfid_refresh','slot':'2B'}
   for elapsed in (0,200):
    items,commands=self.render('filament',['unit:2',{'advance_ms':elapsed}],data)
-   self.assert_rect(items,'route:history',[4,391,76,70])
+   self.assert_rect(items,'route:history',at([4,391,76,70],[4,368,76,100]))
    with Image.open(self.path/'screen.ppm') as screen:
     self.assertEqual(screen.crop(bounds).tobytes(),empty)
-    sidebar=screen.crop((4,391,80,461)).tobytes()
+    sidebar=screen.crop((4,at(391,368),80,461)).tobytes()
    if elapsed==0:
     initial_sidebar=sidebar
    else:
@@ -2196,8 +2204,9 @@ while True:
   spool.update(color='000000',rfid_percent=100,rfid_identified=True)
   items,_=self.render('filament',data=data)
   x,y,w,h=next(item['rect'] for item in items if item['action']=='slot:C')
-  cx,cy=x+w//2,y+75  # One CFS: the reel sits above its color name.
-  reel=(cx-35,cy-35,cx+35,cy+35)
+  cx,cy=x+w//2,y+at(75,74)  # One CFS: the reel sits above its color name.
+  size=at(70,92);half=size//2
+  reel=(cx-half,cy-half,cx+half,cy+half)
   hub=(cx-11,cy-9,cx+11,cy+9)
 
   def crop(bounds):
@@ -2205,11 +2214,11 @@ while True:
     return screen.crop(bounds)
 
   def black_pixels():
-   return sum(count for count,rgb in crop(reel).getcolors(70*70) if rgb==(0,0,0))
+   return sum(count for count,rgb in crop(reel).getcolors(size*size) if rgb==(0,0,0))
 
   full=black_pixels()
   self.assertGreater(full,0)
-  previous_width=70
+  previous_width=size
   for level in (50,25,10):
    spool['rfid_percent']=level
    self.render('filament',data=data)
@@ -2217,8 +2226,8 @@ while True:
    mask=crop(reel).convert('L').point([255]+[0]*255)
    left,top,right,bottom=mask.getbbox()
    self.assertLess(right-left,previous_width)
-   self.assertAlmostEqual((left+right-1)/2,35,delta=2)
-   self.assertAlmostEqual((top+bottom-1)/2,35,delta=2)
+   self.assertAlmostEqual((left+right-1)/2,half,delta=2)
+   self.assertAlmostEqual((top+bottom-1)/2,half,delta=2)
    previous_width=right-left
   spool['rfid_percent']=0
   self.render('filament',data=data)
@@ -2296,11 +2305,11 @@ while True:
   idle,_=self.render('filament',data=data)
   self.assertFalse(any(i['action']=='route:history' for i in idle))
   x,y,w,h=next(i['rect'] for i in idle if i['action']=='slot:C')
-  cx=x+w//2
-  cy=y+(h-166)//2+68
+  cx=x+w//2;card=(x,y,x+w,y+h)
+  cy=at(y+(h-166)//2+68,y+74)
   reel=(cx-27,cy-27,cx+27,cy+27)
   with Image.open(self.path/'screen.ppm') as screen:
-   idle_reel=screen.crop(reel).tobytes()
+   idle_reel=screen.crop(at(reel,card)).tobytes()
   home,_=self.render('home',data=data)
   x,y,w,h=next(i['rect'] for i in home if i['action']=='home_filament_strip')
   strip=(x,y,x+w,y+h)
@@ -2308,11 +2317,11 @@ while True:
    idle_strip=screen.crop(strip).tobytes()
   data['filament_activity']={'action':'rfid_refresh','slot':'C'}
   busy,commands=self.render('filament',data=data)
-  self.assert_rect(busy,'route:history',[4,391,76,70])
+  self.assert_rect(busy,'route:history',at([4,391,76,70],[4,368,76,100]))
   refresh=next(i['rect'] for i in idle if i['action']=='rfid_refresh:C')
   self.assert_rect(busy,'rfid_refresh:C',refresh)
   with Image.open(self.path/'screen.ppm') as screen:
-   self.assertNotEqual(screen.crop(reel).tobytes(),idle_reel)
+   self.assertNotEqual(screen.crop(at(reel,card)).tobytes(),idle_reel)
   self.assertEqual(commands,[])
   with Image.open(self.path/'screen.ppm') as screen:
    scanning_reel=screen.crop(reel).tobytes()
@@ -2341,12 +2350,13 @@ while True:
   tile=next(i['rect'] for i in items if i['action']=='home_filament_strip')
   x,y,w,h=tile
   with Image.open(self.path/'screen.ppm') as picture:
-   header=picture.crop((x+50,y+2,x+w-3,y+23)).tobytes()
+   words=at((x+50,y+2,x+w-3,y+23),(x+90,y+2,x+w-3,y+10))
+   header=picture.crop(words).tobytes()
    sidebar=picture.crop((0,370,84,480)).tobytes()
   busy=demo_snapshot.preview_case('cfs-loading-home')
   self.render('home',data=busy)
   with Image.open(self.path/'screen.ppm') as picture:
-   self.assertEqual(picture.crop((x+50,y+2,x+w-3,y+23)).tobytes(),header)
+   self.assertEqual(picture.crop(words).tobytes(),header)
    self.assertNotEqual(picture.crop((0,370,84,480)).tobytes(),sidebar)
 
  def test_mesh_profile_flow_uses_confirmed_backend_action_and_printing_is_read_only(self):
@@ -2388,13 +2398,13 @@ while True:
   self.assertEqual(len(edits),1)
   self.assertEqual(edits[0]['action'],'mesh:rename:1')
   self.assertLess(edits[0]['rect'][1],150)
-  self.assert_rect(items,'mesh:preview:1',[530,327,128,64])
+  self.assert_rect(items,'mesh:preview:1',at([530,327,128,64],[535,328,128,64]))
   loads=[i for i in items if i['action']=='mesh:load:1']
   self.assertEqual(len(loads),2)
-  for item,want in zip(loads,[[717,90,52,52],[658,327,52,64]]):
+  for item,want in zip(loads,at([[717,90,52,52],[658,327,52,64]],[[722,91,52,52],[663,328,52,64]])):
    for got,expected in zip(item['rect'],want): self.assertLessEqual(abs(got-expected),1)
   self.assertEqual(edits[0]['rect'][1:],[loads[0]['rect'][1],52,52])
-  self.assert_rect(items,'mesh:delete:1',[710,327,52,64])
+  self.assert_rect(items,'mesh:delete:1',at([710,327,52,64],[715,328,52,64]))
 
  def test_mesh_selection_changes_rendered_surface_without_loading(self):
   import sys
@@ -2547,11 +2557,11 @@ while True:
 
  def test_move_bottom_icons_align_with_step_selector(self):
   items,_=self.render('move')
-  self.assert_rect(items,'route:mesh',[555,398,105,64])
-  self.assert_rect(items,'motor_toggle',[672,398,105,64])
-  self.assert_rect(items,'position:X',[555,108,222,76])
-  self.assert_rect(items,'position:Y',[555,192,222,76])
-  self.assert_rect(items,'position:Z',[555,276,222,76])
+  self.assert_rect(items,'route:mesh',at([555,398,105,64],[460,280,160,84]))
+  self.assert_rect(items,'motor_toggle',at([672,398,105,64],[628,280,160,84]))
+  self.assert_rect(items,'position:X',at([555,108,222,76],[461,88,108,84]))
+  self.assert_rect(items,'position:Y',at([555,192,222,76],[570,88,108,84]))
+  self.assert_rect(items,'position:Z',at([555,276,222,76],[679,88,108,84]))
 
  def test_mesh_view_hides_previous_mesh_and_actions_during_measurement(self):
   data=copy.deepcopy(self.data)
@@ -2639,7 +2649,7 @@ while True:
   for item in preferences:
    payload=json.loads(item['action']);r=item['rect']
    self.assertGreaterEqual(r[3],76 if payload['key']=='accent' else 64)
-   self.assertGreaterEqual(r[0],103);self.assertLessEqual(r[0]+r[2],781)
+   self.assertGreaterEqual(r[0],at(103,96));self.assertLessEqual(r[0]+r[2],at(781,788))
   for n,a in enumerate(preferences):
    for b in preferences[n+1:]:
     ar,br=a['rect'],b['rect']
@@ -2670,31 +2680,35 @@ while True:
   items,_=self.render('move')
   for action in ('jog:X:1','jog:Y:1','jog:Z:1','position:X','position:Y','position:Z'):
    r=next(i['rect'] for i in items if i['action']==action)
-   self.assertGreaterEqual(r[2],72);self.assertEqual(r[3],76)
+   self.assertGreaterEqual(r[2],at(72,80))
+   at(self.assertEqual,self.assertGreaterEqual)(r[3],at(76,80))
   step=next(i['rect'] for i in items if i['action']=='step:1')
   motors=next(i['rect'] for i in items if i['action']=='motor_toggle')
-  self.assertEqual(step[1],motors[1]);self.assertEqual(step[3],motors[3])
+  if at(True,False):  # The new look has the steps in a row of their own.
+   self.assertEqual(step[1],motors[1]);self.assertEqual(step[3],motors[3])
+  self.assertGreaterEqual(min(step[2:]+motors[2:]),64)
 
  def test_outer_corners_are_opaque_dark_and_spinner_animates(self):
   from PIL import Image
   self.render()
   image=Image.open(self.path/'screen.ppm')
   for point in ((0,0),(799,0),(0,479),(799,479)):
-   self.assertEqual(image.getpixel(point)[:3],(7,9,12))
+   self.assertEqual(image.getpixel(point)[:3],at((7,9,12),(29,32,35) if point[0]==0 else (15,17,19)))
   data=copy.deepcopy(self.data);data['operation']={'id':1,'action':'home','label':'Homing','detail':'Homing axes'}
   self.render(data=data)
-  initial=Image.open(self.path/'screen.ppm').crop((20,400,68,435)).copy()
+  spinner=at((20,400,68,435),(20,372,68,416))
+  initial=Image.open(self.path/'screen.ppm').crop(spinner).copy()
   self.render(data=data,actions=[{}]*15)
-  later=Image.open(self.path/'screen.ppm').crop((20,400,68,435))
+  later=Image.open(self.path/'screen.ppm').crop(spinner)
   self.assertGreater(len(set(initial.tobytes()[i:i+3] for i in range(0,len(initial.tobytes()),3))),5)
   self.assertNotEqual(initial.tobytes(),later.tobytes())
 
  def test_wake_touch_is_consumed_before_navigation(self):
   data=copy.deepcopy(self.data);data['platform']['asleep']=True
-  items,commands=self.render(data=data,actions=[{'tap':[43,281]}])
+  items,commands=self.render(data=data,actions=[{'tap':at([43,281],[43,212])}])
   self.assertTrue(any(i['action']=='open_files' for i in items));self.assertEqual(commands,[])
   awake=copy.deepcopy(data);awake['platform']['asleep']=False
-  items,commands=self.render(data=data,actions=[{'tap':[43,281]},{'snapshot':awake},{'tap':[43,281]}])
+  items,commands=self.render(data=data,actions=[{'tap':at([43,281],[43,212])},{'snapshot':awake},{'tap':at([43,281],[43,212])}])
   self.assertTrue(any(i['action'].startswith('file_open:') for i in items))
   self.assertEqual(commands,[{'action':'files','source':'gcodes'}])
 
@@ -2986,7 +3000,7 @@ while True:
   completed_multiple['results']=[{'id':902,'action':'exclude','success':True}]
   completed_multiple['result']=completed_multiple['results'][0]
   items,commands=self.render('failed_print',actions=['route:objects',{'tap':[310,190]},
-      {'tap':[415,190]},'exclude','confirmed',{'snapshot':completed_multiple}],data=multiple)
+      {'tap':at([415,190],[411,190])},'exclude','confirmed',{'snapshot':completed_multiple}],data=multiple)
   self.assertIn({'action':'exclude','names':['Part_1','Part_2'],'confirm':True},commands)
   self.assertTrue(any(item['action']=='failed_print_continue' for item in items))
   items,_=self.render('failed_print',actions=['route:home'],data=data)
@@ -3041,9 +3055,9 @@ while True:
 
  def test_manual_extrusion_uses_distance_without_cfs_load(self):
   data=copy.deepcopy(self.data);data['status']['extruder'].update(temperature=210,can_extrude=True)
-  _,commands=self.render('move',['step:1',{'tap':[483,314]}],data=data)
+  _,commands=self.render('move',['step:1',{'tap':at([483,314],[624,226])}],data=data)
   self.assertEqual(commands,[{'action':'extrude','value':1}])
-  _,commands=self.render('move',['step:1',{'tap':[483,146]}],data=data)
+  _,commands=self.render('move',['step:1',{'tap':at([483,146],[736,226])}],data=data)
   self.assertEqual(commands,[{'action':'extrude','value':-1}])
   items,_=self.render('move',data=data)
   self.assertTrue(any(i['action']=='{"action":"home","axis":"XY"}' for i in items))
@@ -3092,6 +3106,7 @@ while True:
      self.assertIn('restart:firmware',{item['action'] for item in items})
      self.assertEqual(commands,[])
 
+ @original_look('the way back moved to the top of the page')
  def test_mapping_uses_header_space_and_retains_footer_navigation(self):
   items,_=self.render('file',['review_mapping'])
   self.assertFalse(any(item['action']=='back' and item['rect'][1]<80 for item in items))
@@ -3109,7 +3124,7 @@ while True:
   data=copy.deepcopy(self.data);data['status']['k2_cfs'].update(fitted=False,active_slot=None)
   data['cfs_units']=0
   items,_=self.render('filament',data=data)
-  self.assert_rect(items,'edit_slot',[103,110,673,247])
+  self.assert_rect(items,'edit_slot',at([103,110,673,247],[266,88,352,276]))
   self.assertFalse(any(item['action'] in ('load','unload') for item in items))
   edited,commands=self.render('filament',['edit_slot'],data)
   self.assertTrue(any(item['action']=='draft_temperature' for item in edited))
@@ -3127,31 +3142,34 @@ while True:
   data['cfs_units']=3
   items,_=self.render('filament',data=data)
   self.assertFalse(any(item['action']=='units' for item in items))
-  self.assert_rect(items,'unit:1',[103,86,169,60])
-  self.assert_rect(items,'unit:3',[457,86,169,60])
+  self.assert_rect(items,'unit:1',at([103,86,169,60],[96,88,225,64]))
+  self.assert_rect(items,'unit:3',at([457,86,169,60],[562,88,225,64]))
   items,commands=self.render('filament',['unit:2'],data)
   self.assertTrue(any(item['action']=='slot:2A' for item in items))
   self.assertFalse(any(item['action']=='slot:A' for item in items))
-  self.assert_rect(items,'slot:E',[651,88,126,292])
+  self.assert_rect(items,'slot:E',at([651,88,126,292],[660,160,128,204]))
   with Image.open(self.path/'screen.ppm') as screen:
    def rim_rows(center_x):
-    return [y for y in range(180,275) if screen.getpixel((center_x,y))==(144,153,168)]
-   self.assertTrue(rim_rows(164))
-   self.assertEqual(rim_rows(164),rim_rows(714))
-   for center_x in (164,297,430,563):
-    left,top=center_x-14,219
-    ink=screen.crop((left,top,center_x+15,242)).convert('L').point([0]*206+[255]*50)
+    return [y for y in at(range(180,275),range(170,255))
+            if screen.getpixel((center_x,y))==at((144,153,168),(241,243,245))]
+   first,holder_x,middle=at((164,714,230.5),(160,724,212))
+   self.assertTrue(rim_rows(first-at(0,25)))
+   self.assertEqual(rim_rows(first-at(0,25)),rim_rows(holder_x-at(0,25)))
+   for center_x in at((164,297,430,563),(160,301,442,583)):
+    left,top=center_x-14,at(219,201)
+    ink=screen.crop((left,top,center_x+15,at(242,224))).convert('L').point([0]*206+[255]*50)
     l,t,r,b=ink.getbbox()
     self.assertAlmostEqual(left+(l+r-1)/2,center_x,delta=1)
-    self.assertAlmostEqual(top+(t+b-1)/2,230.5,delta=1)
-   holder_caption=screen.crop((660,274,768,295)).tobytes()
+    self.assertAlmostEqual(top+(t+b-1)/2,middle,delta=1)
+   words=at((660,274,768,295),(664,250,784,300))
+   holder_caption=screen.crop(words).tobytes()
   data['slots'].remove(holder)
   saved=copy.deepcopy(data)
   saved['slots'].append({
    'slot':'E','loaded':False,'color':'933297','type':'PA612-CF','rfid_identified':True})
   self.render('filament',['unit:2',{'snapshot':saved}],data)
   with Image.open(self.path/'screen.ppm') as screen:
-   self.assertNotEqual(screen.crop((660,274,768,295)).tobytes(),holder_caption)
+   self.assertNotEqual(screen.crop(words).tobytes(),holder_caption)
   self.assertEqual(commands,[])
   items,commands=self.render('filament',['unit:2','edit_slot'],data)
   self.assertTrue(any(item.get('text')=='Slot CFS 2 · A' for item in items) or
@@ -3170,7 +3188,7 @@ while True:
    if count>1:
     selector_bottom=max(item['rect'][1]+item['rect'][3] for item in selectors)
     spool=next(item for item in items if item['action']=='slot:A')
-    self.assertGreaterEqual(spool['rect'][1]-selector_bottom,16)
+    self.assertGreaterEqual(spool['rect'][1]-selector_bottom,at(16,8))
 
  def test_sidebar_files_refreshes_printer_storage(self):
   data=copy.deepcopy(self.data);data['source']='usb';data['platform']['usb']={'mounted':True}
@@ -3297,7 +3315,7 @@ while True:
   row=lambda items:next(item['rect'] for item in items if item['action'].startswith('file_open:'))
   self.assertEqual(row(busy),row(idle))
   data['operation']=None
-  items,commands=self.render('files',[{'snapshot':data},{'tap':[43,117]}],data=self.data)
+  items,commands=self.render('files',[{'snapshot':data},{'tap':at([43,117],[43,44])}],data=self.data)
   self.assertTrue(any(i['action']=='open_files' for i in items))
   self.assertEqual(commands,[])
 
@@ -3326,12 +3344,13 @@ while True:
   changed['status']['output_pin chamber_led']['value']=0
   self.render(actions=[{'snapshot':changed}])
   after=Image.open(self.path/'screen.ppm')
-  self.assertNotEqual(before.crop((591,289,781,369)).tobytes(),after.crop((591,289,781,369)).tobytes())
-  self.assertNotEqual(before.crop((591,391,681,461)).tobytes(),after.crop((591,391,681,461)).tobytes())
+  spools,light=at((591,289,781,369),(110,40,440,150)),at((591,391,681,461),(544,376,620,468))
+  self.assertNotEqual(before.crop(spools).tobytes(),after.crop(spools).tobytes())
+  self.assertNotEqual(before.crop(light).tobytes(),after.crop(light).tobytes())
 
  def test_snapshot_between_press_and_queued_release_does_not_lose_navigation(self):
-  items,commands=self.render('files',[{'queue_touch':[43,117,True]},
-     {'queue_touch':[43,117,False],'snapshot':self.data}])
+  items,commands=self.render('files',[{'queue_touch':at([43,117,True],[43,44,True])},
+     {'queue_touch':at([43,117,False],[43,44,False]),'snapshot':self.data}])
   self.assertTrue(any(item['action']=='open_files' for item in items))
   self.assertTrue(all(c['action']=='files' for c in commands))
 
@@ -3344,12 +3363,13 @@ while True:
   self.assertEqual(commands,[{'action':'jog','axis':'X','value':10}])
 
  def test_batched_navigation_does_not_open_old_page_dialog(self):
-  burst=[[43,325,True],[43,325,False],[650,55,True],[650,55,False]]
+  nozzle=at([650,55],[500,220])
+  burst=[[43,325,True],[43,325,False],nozzle+[True],nozzle+[False]]
   items,commands=self.render('home',[{'burst_touch':burst}])
   self.assertEqual(commands,[])
   self.assertTrue(any(i['action']=='route:display' for i in items))
   self.assertFalse(any(i['action']=='temp_set' for i in items))
-  items,_=self.render('home',[{'burst_touch':burst},'route:home',{'tap':[650,55]}])
+  items,_=self.render('home',[{'burst_touch':burst},'route:home',{'tap':nozzle}])
   self.assertTrue(any(i['action']=='temp_set' for i in items))
 
  def test_batched_navigation_does_not_submit_old_fan_slider(self):
@@ -3881,8 +3901,9 @@ while True:
   self.assertFalse(any(item['action']=='first_run:features' for item in items))
   image=Image.open(self.path/'screen.ppm').convert('RGB')
   circle=image.crop((370,170,430,230))
-  self.assertTrue(any(circle.getpixel((x,y))[2]>140 and
-                      circle.getpixel((x,y))[2]>circle.getpixel((x,y))[0]*1.5
+  strong,weak=at((2,0),(0,2))  # The highlight color: blue, or sand.
+  self.assertTrue(any(circle.getpixel((x,y))[strong]>140 and
+                      circle.getpixel((x,y))[strong]>circle.getpixel((x,y))[weak]*at(1.5,1.3)
                       for x in range(circle.width) for y in range(circle.height)))
 
  def test_first_run_guides_only_on_welcome_and_wifi_scan_has_loading_state(self):
@@ -3896,8 +3917,9 @@ while True:
   scanning=Image.open(self.path/'screen.ppm').copy()
   self.assertFalse(any(item['action']=='first_run:features' for item in items))
   circle=scanning.crop((370,170,430,230))
-  self.assertTrue(any(circle.getpixel((x,y))[2]>140 and
-                      circle.getpixel((x,y))[2]>circle.getpixel((x,y))[0]*1.5
+  strong,weak=at((2,0),(0,2))  # The highlight color: blue, or sand.
+  self.assertTrue(any(circle.getpixel((x,y))[strong]>140 and
+                      circle.getpixel((x,y))[strong]>circle.getpixel((x,y))[weak]*at(1.5,1.3)
                       for x in range(circle.width) for y in range(circle.height)))
   footer=(290,420,500,452)
   self.assertGreater(len(welcome.crop(footer).getcolors(10000)),1)

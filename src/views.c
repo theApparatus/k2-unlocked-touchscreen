@@ -60,6 +60,7 @@ static lv_color_t colour(const char *hex) {
         hex++;
     return lv_color_hex(strtoul(hex, NULL, 16));
 }
+#include "look/pages.h"
 static void right(lv_obj_t *o) {
     lv_obj_set_style_text_align(o, LV_TEXT_ALIGN_RIGHT, 0);
 }
@@ -684,6 +685,7 @@ void views_refresh(void) {
         snprintf(value, sizeof(value), "%d%%", percent);
         label_update(app.percent, value);
     }
+    look_refresh();
 }
 static void move_icon(lv_obj_t *control, const char *name, const char *label) {
     icon(control, name, 18, label ? 6 : 20, 36, colour("f0f3f7"));
@@ -1630,8 +1632,7 @@ static struct {
 } browser;
 
 void files_window_report(lv_obj_t *list) {
-    if (app.fixture || !app.service_link ||
-        (strcmp(app.route, "files") && strcmp(app.route, "recordings")))
+    if (app.fixture || !app.service_link || !(list_shown(false) || list_shown(true)))
         return;
     int first = lv_obj_get_scroll_y(list) / BROWSER_ROW_STRIDE;
     if (first < 0)
@@ -1761,6 +1762,8 @@ static char *browser_action(const char *prefix, const char *kind, const char *pa
 
 static void browser_row_content(lv_obj_t *b, const cJSON *item, const char *thumbnail,
                                 bool recording) {
+    if (list_row_content(b, item, thumbnail, recording))
+        return;
     const char *path = jstr(item, "path", "");
     int width = recording ? 502 : 586;
     lv_obj_clean(b);
@@ -1782,6 +1785,8 @@ static void browser_row_content(lv_obj_t *b, const cJSON *item, const char *thum
 }
 
 static void browser_row_create(BrowserRow *row, bool recording) {
+    if (list_row_create(row, recording))
+        return;
     row->card = box(browser.list, 0, 0, BROWSER_ROW_WIDTH, BROWSER_ROW_HEIGHT, false);
     lv_obj_clear_flag(row->card, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(row->card, LV_OBJ_FLAG_EVENT_BUBBLE);
@@ -1813,6 +1818,8 @@ static void browser_row_bind(BrowserRow *row, const cJSON *item) {
         ui_button_action(row->save, action);
         free(action);
     }
+    if (!row->remove)
+        return;
     char *action =
         browser_action("file_delete:", browser.recording ? "delete_recording" : "file", path);
     ui_button_action(row->remove, action);
@@ -1861,13 +1868,14 @@ static void browser_row_hide(BrowserRow *row) {
         ui_button_action(row->open, "");
     if (row->save)
         ui_button_action(row->save, "");
-    ui_button_action(row->remove, "");
+    if (row->remove)
+        ui_button_action(row->remove, "");
     cJSON_Delete(row->item);
     row->item = NULL;
 }
 
 static void browser_window_refresh(void) {
-    if (!browser.list || strcmp(app.route, browser.recording ? "recordings" : "files"))
+    if (!browser.list || !list_shown(browser.recording))
         return;
     const cJSON *source = J(browser.recording ? "platform.recordings" : "files");
     if (browser.source != source) {
@@ -3301,6 +3309,7 @@ static void timezone_view(void) {
             lv_obj_set_style_radius(item, 8, 0);
             lv_obj_set_style_border_color(item, app.accent, 0);
             lv_obj_set_style_border_side(item, LV_BORDER_SIDE_FULL, 0);
+            look_box(item, true);
             bool pending = strcmp(id, current) != 0;
             if (pending) {
                 lv_obj_t *subtitle = lv_obj_get_child(item, 1);
@@ -3492,6 +3501,7 @@ static void objects_view(void) {
     button_fixed(app.content, "Skip selected", 378, 402, 296, 64, selected ? "exclude" : NULL,
                  selected);
 }
+#include "look/page_code.h"
 void views_render(void) {
     const char *p = app.route;
     const char *title = "Settings";
@@ -3596,6 +3606,8 @@ void views_render(void) {
         center_message(policy->title, policy->detail, NULL, NULL);
         return;
     }
+    if (look_view(p))
+        return;
     char edit_title[80];
     if (!strcmp(p, "edit")) {
         snprintf(edit_title, sizeof(edit_title), !strcmp(app.selected_slot, "E") ? "%s" : "Slot %s",

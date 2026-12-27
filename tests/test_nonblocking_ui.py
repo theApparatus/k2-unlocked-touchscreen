@@ -12,6 +12,7 @@ import unittest
 
 import action_policy
 import test_native_ui
+from screen_look import at
 from PIL import Image
 
 
@@ -46,9 +47,9 @@ class FlowTests(unittest.TestCase):
             if item["action"].startswith("route:"):
                 self.assertTrue(item["enabled"])
         self.assertTrue(
-            any(i["action"] == "route:history" and i["rect"][1] >= 391 for i in items)
+            any(i["action"] == "route:history" and i["rect"][1] >= at(391, 368) for i in items)
         )
-        items, commands = self.render("move", [{"tap": [490, 48]}], data=data)
+        items, commands = self.render("move", [{"tap": at([490, 48], [538, 48])}], data=data)
         self.assertTrue(any(i["action"] == "load" for i in items))
         self.assertFalse(next(i for i in items if i["action"] == "load")["enabled"])
         self.assertEqual(commands, [])
@@ -145,11 +146,11 @@ class FlowTests(unittest.TestCase):
 
     def test_footer_buttons_use_larger_fixed_geometry(self):
         items, _ = self.render("file")
-        for action in ("back", "review_mapping"):
-            footers = [i for i in items if i["action"] == action and i["rect"][1] > 380]
+        for action in at(("back", "review_mapping"), ("review_mapping",)):
+            footers = [i for i in items if i["action"] == action and i["rect"][1] > at(380, 370)]
             self.assertEqual(len(footers), 1)
-            self.assertGreaterEqual(footers[0]["rect"][2], 296)
-            self.assertGreaterEqual(footers[0]["rect"][3], 64)
+            self.assertGreaterEqual(footers[0]["rect"][2], at(296, 170))
+            self.assertGreaterEqual(footers[0]["rect"][3], at(64, 92))
 
     def test_present_spools_and_empty_extruder_are_different_states(self):
         data = copy.deepcopy(self.data)
@@ -267,8 +268,8 @@ class FlowTests(unittest.TestCase):
         data["metadata"]["filaments"][0]["colour"] = "E34C55"
         self.render("file", ["review_mapping"], data=data)
         image = Image.open(self.path / "screen.ppm").convert("RGB")
-        self.assertEqual(image.getpixel((135, 83)), (227, 76, 85))
-        self.assertEqual(image.getpixel((484, 83)), (80, 53, 206))
+        self.assertEqual(image.getpixel(at((135, 83), (140, 130))), (227, 76, 85))
+        self.assertEqual(image.getpixel(at((484, 83), (504, 112))), (80, 53, 206))
         for unit in (2, 3):
             for letter in "ABCD":
                 data["slots"].append(dict(data["slots"][0], slot=str(unit) + letter))
@@ -294,7 +295,7 @@ class FlowTests(unittest.TestCase):
         self.assertLess(last["rect"][1], 388)
         self.assertGreater(last["rect"][1] + last["rect"][3], 88)
         start = next(i for i in items if i["action"] == "start_print")
-        self.assertGreaterEqual(start["rect"][1], 400)
+        self.assertGreaterEqual(start["rect"][1], at(400, 376))
         self.assertEqual(commands, [])
 
     def test_mapping_without_slicer_material_still_allows_tool_zero(self):

@@ -7,12 +7,13 @@ from pathlib import Path
 from PIL import Image
 
 import test_native_ui
+from screen_look import at
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "developer-tools"))
 from demo_snapshot import preview_case
 
 PLOT = (109, 96, 499, 366)
-LABEL = (7, 9, 12)
+LABEL = at((7, 9, 12), (15, 17, 19))
 
 
 def luminance(rgb):
@@ -41,7 +42,7 @@ class MeshPalette(unittest.TestCase):
         self.render("mesh", data=preview_case("mesh"))
         image = self.screen()
         # Thirty-two steps across the 196-pixel legend.
-        steps = [luminance(image.getpixel((216 + 196 * i // 32 + 2, 414))) for i in range(32)]
+        steps = [luminance(image.getpixel((at(216, 212) + 196 * i // 32 + 2, 414))) for i in range(32)]
         self.assertTrue(all(a < b for a, b in zip(steps, steps[1:])), steps)
         self.assertGreater((steps[-1] + .05) / (steps[0] + .05), 3)
 

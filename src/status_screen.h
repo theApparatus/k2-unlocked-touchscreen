@@ -5,7 +5,7 @@
 #include "presentation_policy.h"
 #include <stdbool.h>
 
-typedef struct {
+typedef struct StatusScreen {
     const char *title;
     const char *detail;
     bool align_title_to_printer;

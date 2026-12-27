@@ -171,7 +171,8 @@ static void brush_under(const Pen *pen, Pose pose) {
              (Spot){x + 37 + i * 2 - pose.lean * 1.8, y + TIP_BOTTOM}, 1, BRISTLE);
     block(pen, (Area){x + 60, y + 75, 125, y + 80}, 1, WOOD, OUTLINE);
     block(pen, (Area){x + 35, y + 73.5, x + 65, y + 81.5}, 1.5, WOOD, OUTLINE);
-    arrow(pen, (Spot){36, 91}, (Spot){64, 91});
+    if (pose.drop < .4) /* The brush would cover it while coming in or leaving. */
+        arrow(pen, (Spot){36, 91}, (Spot){64, 91});
 }
 
 static void upright(const Pen *pen, int side, Area area) {

@@ -26,8 +26,8 @@ class FileBrowserWindow(unittest.TestCase):
 
     @staticmethod
     def drag():
-        return ([{"queue_touch": [400, y, True]} for y in range(430, 119, -20)]
-                + [{"queue_touch": [400, 130, False]}])
+        return ([{"queue_touch": [500, y, True]} for y in range(430, 119, -20)]
+                + [{"queue_touch": [500, 130, False]}])
 
     @staticmethod
     def open_rows(items):
@@ -106,8 +106,8 @@ class FileBrowserWindow(unittest.TestCase):
         self.assertLessEqual(len(rows), 8)
         last = next(row for row in rows if 'part-00039.gcode' in row["action"])
         self.assertLessEqual(last["rect"][1] + last["rect"][3], 470)
-        reverse = ([{"queue_touch": [400, y, True]} for y in range(130, 431, 20)]
-                   + [{"queue_touch": [400, 430, False]}])
+        reverse = ([{"queue_touch": [500, y, True]} for y in range(130, 431, 20)]
+                   + [{"queue_touch": [500, 430, False]}])
         # Stop before a new gesture starts at the top (which correctly means
         # pull-to-refresh), then allow both inertia and elastic recovery to end.
         items, _ = self.render("files", actions + reverse * 11 + [{"advance_ms": 400}] * 3, data=data)
@@ -130,8 +130,8 @@ class FileBrowserWindow(unittest.TestCase):
         changed = copy.deepcopy(data)
         changed["platform"]["file_thumbnails"] = {data["files"][0]["path"]: str(image)}
         _, commands = self.render("files", [
-            {"queue_touch": [300, 130, True]}, {"snapshot": changed},
-            {"queue_touch": [300, 130, False]}], data=data)
+            {"queue_touch": [500, 130, True]}, {"snapshot": changed},
+            {"queue_touch": [500, 130, False]}], data=data)
         self.assertEqual([command["path"] for command in commands if command["action"] == "file"],
                          [data["files"][0]["path"]])
 

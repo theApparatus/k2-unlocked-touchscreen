@@ -5,6 +5,7 @@ import threading
 from unittest import mock
 
 import test_native_ui
+from screen_look import at
 import test_service
 
 
@@ -241,7 +242,8 @@ class WifiUITests(unittest.TestCase):
         accent = tuple(
             bytes.fromhex(self.data["prefs"].get("accent", "#3d8bfd").lstrip("#"))
         )
-        borders = [y for y in range(60, 150) if image.getpixel((400, y)) == (89, 100, 113)]
+        borders = [y for y in range(60, 150) if image.getpixel((400, y))
+                   == at((89, 100, 113), (58, 64, 70))]
         self.assertTrue(borders)
         top, bottom = min(borders), max(borders) + 1
         self.assertGreaterEqual(bottom - top, eye[3] + 8)

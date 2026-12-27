@@ -676,6 +676,7 @@ void mesh_view(void) {
         lv_obj_set_style_border_width(load, 0, 0);
         if (active) {
             lv_obj_set_style_opa(load, LV_OPA_COVER, 0);
+            look_solid(load);
             center(text(load, "Loaded", 0, 24, 52, &font_ui_14, false));
         } else
             icon(load, "circle-arrow-up", 12, 18, 28, rgb(0xf0f3f7));

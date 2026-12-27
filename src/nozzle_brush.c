@@ -93,6 +93,7 @@ void nozzle_brush_view(void) {
     app.brush_live = text(app.content, "", 282, 116, 418, &font_ui_28, false);
     lv_obj_set_style_text_align(app.brush_live, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(app.brush_live, app.accent, 0);
+    look_brush_live();
     nozzle_brush_refresh();
 }
 

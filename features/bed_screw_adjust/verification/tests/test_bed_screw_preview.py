@@ -195,7 +195,9 @@ class BedScrewPreview(unittest.TestCase):
             for y in range(97,382):
                 for x in range(16,358):
                     r,g,b = image.getpixel((x,y))
-                    if b > 180 and r < 120 and b > r+60 and 50 < g < 180:
+                    # The highlight color: blue, or sand in the new look.
+                    if ((b > 180 and r < 120 and b > r+60 and 50 < g < 180) or
+                            (r > 200 and b < 180 and r > b+50 and g > 180)):
                         self.assertTrue(82 <= x <= 292 and 130 <= y <= 340, (frame,x,y))
                         count += 1
             self.assertGreater(count,50)

@@ -1,4 +1,5 @@
 /* Native first-run wizard; fixture actions remain local to desktop previews. */
+#define LOOK_FIXED_COLORS
 #include "screens.h"
 #include "../cartographer-toggle/cartographer_toggle.h"
 #include "presentation_policy.h"

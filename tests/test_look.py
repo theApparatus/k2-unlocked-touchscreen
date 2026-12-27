@@ -1,0 +1,245 @@
+"""The new look only draws. These tests compare it with the original pages.
+
+look_reference.json lists what can be tapped in many printer states with the
+original look, and a fingerprint of every original function that src/look
+replaces or adjusts. When an update from upstream changes either one, a test
+here fails and names the page: look at the change, carry it over to src/look if
+needed, and then record the new reference with a build of the original look:
+
+    cmake -S build -B out/original -DSCREEN_LOOK=OFF && cmake --build out/original
+    SCREEN_BINARY=out/original/k2-unlocked-screen python tests/test_look.py --record
+"""
+import copy
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(ROOT / "developer-tools"))
+import action_policy  # noqa: E402
+from demo_snapshot import available_cases, preview_case  # noqa: E402
+from screen_look import BINARY, NEW_LOOK  # noqa: E402
+
+REFERENCE = ROOT / "tests/look_reference.json"
+PAGES = """home move heat fans filament edit materials colors tune calibration mesh parts nozzle_brush
+files file mapping mapping_pick recordings objects settings display timers refill refill_sequence
+hardware cartographer network wifi networks ethernet storage usb system machine timezone language
+help restart save software print_watch creality_bridge update installed history errors
+printer_status""".split()
+STARTUP = {"cfs_ready": False, "cfs_manual_ready": False, "startup_phase": "discovering"}
+FAILED = {**STARTUP, "startup_phase": "error", "startup_error": "CFS 2 did not answer"}
+
+
+def changed(case, **status):
+    data = preview_case(case)
+    for name, values in status.items():
+        data["status"].setdefault(name, {}).update(values)
+    data["availability"] = action_policy.availability(data["status"], True, [])
+    return data
+
+
+def states():
+    """Printer states that decide what is allowed, by name."""
+    result = {name: preview_case(name) for name in (
+        "idle", "printing", "heating", "starting", "no-cfs", "multi-cfs", "cfs-empty",
+        "cfs-loading", "homing", "shutdown", "similar-spools")}
+    result["paused"] = changed("printing", print_stats={"state": "paused"})
+    result["CFS starting"] = changed("idle", box=STARTUP)
+    result["CFS starting, manual use allowed"] = changed(
+        "idle", box={**STARTUP, "cfs_manual_ready": True})
+    result["CFS error"] = changed("idle", box=FAILED)
+    result["CFS error, manual use allowed"] = changed(
+        "idle", box={**FAILED, "cfs_manual_ready": True})
+    result["hot nozzle"] = changed(
+        "idle", extruder={"temperature": 220, "target": 220, "can_extrude": True})
+    result["not homed"] = changed("idle", toolhead={"homed_axes": ""})
+    result["bed blocked"] = changed(
+        "idle", bed_inspection={"blocked": True, "reason": "Bed debris detected"})
+    result["old error"] = copy.deepcopy(result["idle"])
+    result["old error"]["events"] = [{"id": 41, "title": "Printer error", "detail": "Heater",
+                                      "time": 1700000000, "fault": True}]
+    return result
+
+
+def scenes():
+    """(name, page, snapshot, actions) for every comparison."""
+    for name, data in states().items():
+        for page in PAGES:
+            yield f"{name} / {page}", page, data, []
+    empty, wrong = preview_case("cfs-empty"), preview_case("mapping")
+    for filament in wrong["metadata"]["filaments"]:
+        filament["type"] = "TPU"  # No spool has it, so the print must not start.
+    yield "empty slot chosen", "filament", empty, ["slot:A"]
+    yield "full slot chosen", "filament", preview_case("idle"), ["slot:B"]
+    yield "spool holder chosen", "filament", preview_case("idle"), ["slot:E"]
+    yield "second CFS unit", "filament", preview_case("multi-cfs"), ["unit:2"]
+    yield "wrong material", "file", wrong, ["review_mapping"]
+    yield "wrong material, picking", "file", wrong, ["review_mapping", "mapping_pick:0"]
+    for name in available_cases():
+        if name.startswith("bed-screws-"):
+            continue  # Only in builds with that feature, which has its own tests.
+        data = preview_case(name)
+        preview = data.get("preview", {})
+        yield f"demo {name}", preview.get("page", "home"), data, preview.get("actions", [])
+
+
+def render(page, data, actions):
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory)
+        (path / "data.json").write_text(json.dumps(data))
+        (path / "actions.json").write_text(json.dumps(actions))
+        result = subprocess.run(
+            [str(BINARY), "--assets", str(ROOT / "assets/generated"), "--fixture",
+             str(path / "data.json"), "--page", page, "--actions", str(path / "actions.json"),
+             "--snapshot", str(path / "screen.ppm"), "--geometry", str(path / "geometry.json")],
+            capture_output=True, text=True, timeout=20)
+        if result.returncode:
+            raise AssertionError(f"{page}: {result.stderr}")
+        return json.loads((path / "geometry.json").read_text()), result.stderr
+
+
+def controls(items):
+    """What can be tapped, and whether it is available."""
+    found = {}
+    for item in items:
+        if item["action"]:
+            found[item["action"]] = found.get(item["action"], False) or item["enabled"]
+    return found
+
+
+ORIGINALS = {
+    "src/ui.c": """box text icon make_button row settings_item_toggle settings_item_selector ui_header
+        scroll_area tab_row ui_file_tabs modal_frame navigation ui_render""",
+    "src/views.c": """colour home_cfs home_spool view_home views_refresh heat_view move_view
+        filament_view draw_reel_face filament_reel filament_material_label files_view file_view
+        browser_row_create browser_row_content browser_row_bind browser_row_update mapping_view
+        mapping_ready display_view preview_placeholder views_render""",
+    "src/status_screen.c": "status_screen_render",
+    "src/nozzle_brush.c": "nozzle_brush_view nozzle_brush_refresh",
+}
+
+
+def fingerprints():
+    result = {}
+    for file, names in ORIGINALS.items():
+        source = (ROOT / file).read_text()
+        for name in names.split():
+            match = re.search(rf"^[a-z][\w \*]*\b{name}\([^;{{]*\) \{{\n.*?^\}}", source,
+                              re.M | re.S)
+            if not match:
+                raise AssertionError(f"{file} no longer has {name}()")
+            text = " ".join(match.group().split())
+            result[f"{file} {name}"] = hashlib.sha256(text.encode()).hexdigest()[:16]
+    return result
+
+
+def allowed(page, printing, missing, extra):
+    """The intended differences. Everything else is a mistake."""
+    if page in ("file", "files"):
+        # The list and the open file share one page. Delete belongs to the open file.
+        deletes = {action for action in missing | extra if action.startswith("file_delete:")}
+        missing -= deletes
+        extra -= deletes
+    if page == "file":
+        extra = {action for action in extra
+                 if not action.startswith(("file_open:", "route:recordings", "route:files"))}
+        missing -= {"back"}
+        if printing:  # The page stays, with Print unavailable, instead of "Back to print".
+            extra -= {"calibrate_before", "review_mapping"}
+            missing -= {"route:home"}
+    return missing, extra
+
+
+@unittest.skipUnless(BINARY.exists(), "Build the native application before UI tests")
+class Look(unittest.TestCase):
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reference = json.loads(REFERENCE.read_text())
+
+    def test_every_page_offers_the_same_actions_with_the_same_locks(self):
+        for name, page, data, actions in scenes():
+            with self.subTest(scene=name):
+                before = self.reference["controls"][name]
+                items, errors = render(page, data, actions)
+                after = controls(items)
+                self.assertNotIn("Missing icon", errors)
+                missing, extra = set(before) - set(after), set(after) - set(before)
+                if NEW_LOOK:
+                    state = data["status"].get("print_stats", {}).get("state")
+                    shown = page
+                    if page == "files" and any(isinstance(step, str)
+                                               and step.startswith("file_open:") for step in actions):
+                        shown = "file"
+                    missing, extra = allowed(shown, state in ("printing", "paused"), missing, extra)
+                self.assertEqual((sorted(missing), sorted(extra)), ([], []))
+                self.assertEqual({key: after[key] for key in after if key in before},
+                                 {key: before[key] for key in after if key in before})
+
+    def test_replaced_originals_have_not_changed(self):
+        now = fingerprints()
+        stale = sorted(name for name in now if now[name] != self.reference["originals"].get(name))
+        self.assertEqual(stale, [], "Changed upstream; see the top of this file")
+
+    @unittest.skipUnless(NEW_LOOK, "For the new look")
+    def test_the_list_stays_where_it_was_when_a_file_is_opened(self):
+        data = states()["idle"]
+        data["files"] = [{"path": f"part-{i:02}.gcode"} for i in range(40)]
+        drag = [{"queue_touch": [600, y, True]} for y in range(430, 129, -20)]
+        scroll = [*drag, {"queue_touch": [600, 130, False]}, *[{"advance_ms": 400}] * 4]
+
+        def rows(items):
+            return {item["action"]: item["rect"] for item in items
+                    if item["action"].startswith("file_open:") and 90 <= item["rect"][1] <= 380}
+
+        before = rows(render("files", data, scroll)[0])
+        self.assertNotIn("part-00.gcode", str(before))
+        chosen, (x, y, width, height) = list(before.items())[1]
+        items, _ = render("files", data, [*scroll, {"tap": [x + width // 2, y + height // 2]}])
+        self.assertTrue(any(item["action"].startswith("file_delete:") for item in items))
+        self.assertEqual(rows(items), before)
+
+    @unittest.skipUnless(NEW_LOOK, "For the new look")
+    def test_controls_are_large_apart_and_on_the_screen(self):
+        def visible(items):
+            return [item for item in items if item["action"] and item["rect"][1] < 470]
+
+        for name in ("idle", "printing", "paused", "multi-cfs", "no-cfs", "CFS error"):
+            data = states()[name]
+            for page in ("home", "move", "heat", "filament", "files", "file", "mapping"):
+                with self.subTest(state=name, page=page):
+                    items = visible(render(page, data, [])[0])
+                    boxes = [(item["action"], *item["rect"]) for item in items]
+                    for action, x, y, width, height in boxes:
+                        self.assertGreaterEqual(min(width, height), 52, action)
+                        self.assertGreaterEqual(x, 0, action)
+                        self.assertLessEqual(x + width, 800, action)
+                    for i, (first, x, y, width, height) in enumerate(boxes):
+                        for second, x2, y2, width2, height2 in boxes[i + 1:]:
+                            inside = (x <= x2 and y <= y2 and x2 + width2 <= x + width + 4
+                                      and y2 + height2 <= y + height + 4)
+                            apart = (x + width <= x2 or x2 + width2 <= x
+                                     or y + height <= y2 or y2 + height2 <= y)
+                            self.assertTrue(apart or inside, (first, second))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--record"]:
+        if NEW_LOOK:
+            sys.exit("Record with a build of the original look; see the top of this file")
+        # One line per scene, so that a change shows up as a change of that scene.
+        lines = [json.dumps(name) + ": " + json.dumps(controls(render(page, data, actions)[0]),
+                                                      sort_keys=True)
+                 for name, page, data, actions in scenes()]
+        REFERENCE.write_text('{"originals": ' + json.dumps(fingerprints(), indent=1)
+                             + ',\n"controls": {\n' + ",\n".join(lines) + "\n}}\n")
+    else:
+        unittest.main()

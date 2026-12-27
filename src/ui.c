@@ -142,6 +142,7 @@ lv_obj_t *box(lv_obj_t *parent, int x, int y, int width, int height, bool select
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(o, selected ? app.accent : edge, 0);
     lv_obj_set_style_border_width(o, 1, 0);
+    look_box(o, selected);
     return o;
 }
 lv_obj_t *text(lv_obj_t *parent, const char *value, int x, int y, int width, const lv_font_t *font,
@@ -152,7 +153,7 @@ lv_obj_t *text(lv_obj_t *parent, const char *value, int x, int y, int width, con
     lv_label_set_long_mode(o, LV_LABEL_LONG_WRAP);
     lv_label_set_text(o, value ? value : "");
     lv_obj_set_style_text_font(o, font, 0);
-    lv_obj_set_style_text_color(o, secondary ? muted : fg, 0);
+    lv_obj_set_style_text_color(o, look_ink(parent, secondary ? muted : fg), 0);
     return o;
 }
 lv_obj_t *ui_image_fit(lv_obj_t *parent, const char *path, int x, int y, int width, int height) {
@@ -182,12 +183,12 @@ void icon(lv_obj_t *parent, const char *name, int x, int y, int size, lv_color_t
     const char *override = S(key);
     if (*override)
         snprintf(path, sizeof(path), "A:%s", override);
-    else
+    else if (!look_icon_path(path, sizeof(path), name, size))
         snprintf(path, sizeof(path), "A:%s/%s-%d.png", app.assets, name, size);
     lv_obj_t *o = lv_img_create(parent);
     lv_img_set_src(o, path);
     lv_obj_set_pos(o, x, y);
-    lv_obj_set_style_img_recolor(o, colour, 0);
+    lv_obj_set_style_img_recolor(o, look_ink(parent, colour), 0);
     lv_obj_set_style_img_recolor_opa(o, *override ? 0 : 255, 0);
     lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE);
 }
@@ -376,6 +377,7 @@ static lv_obj_t *make_button(lv_obj_t *parent, const char *label, int x, int y, 
         lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(caption, LV_ALIGN_CENTER, 0, 0);
     }
+    look_button(o, action, selected);
     return o;
 }
 lv_obj_t *button(lv_obj_t *parent, const char *label, int x, int y, int width, int height,
@@ -458,6 +460,7 @@ lv_obj_t *row(lv_obj_t *parent, int y, const char *label, const char *value, con
     lv_obj_set_style_radius(o, 12, 0);
     lv_obj_set_style_border_width(o, 0, 0);
     lv_obj_set_style_bg_color(o, lv_color_mix(app.accent, panel, 55), LV_STATE_PRESSED);
+    look_box(o, false);
     return subtitle;
 }
 
@@ -508,6 +511,7 @@ static void settings_item_toggle(lv_obj_t *card, bool enabled, bool available) {
     lv_obj_set_style_radius(thumb, 15, 0);
     lv_obj_set_style_border_width(thumb, 0, 0);
     lv_obj_set_style_bg_color(thumb, lv_color_hex(0xf0f3f7), 0);
+    look_toggle(track, thumb, enabled);
 }
 
 static void settings_item_selector(lv_obj_t *card, const SettingsItem *item) {
@@ -549,6 +553,7 @@ static void settings_item_selector(lv_obj_t *card, const SettingsItem *item) {
             bind(target, item->choice_actions[i]);
         }
     }
+    look_segment(track, chosen, available);
 }
 
 static void settings_item_help(lv_obj_t *card, const SettingsItem *item) {
@@ -681,6 +686,8 @@ bool ui_section_root(void) {
 void ui_header(const char *title) {
     if (ui_section_root())
         return; /* Sidebar and selected tab already identify these sections. */
+    if (look_header(title))
+        return;
     button(app.content, "icon:arrow-left", 0, 19, 44, 44, "back", false);
     lv_obj_t *label = text(app.content, title, 64, 23, 602, &font_heading_28, false);
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -704,6 +711,7 @@ lv_obj_t *scroll_area(int top, int bottom) {
     lv_obj_set_style_width(o, 3, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(o, muted, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(o, 120, LV_PART_SCROLLBAR);
+    look_scroll(o);
     return o;
 }
 void center_message(const char *title, const char *detail, const char *label, const char *action) {
@@ -747,6 +755,8 @@ bool ui_unavailable(const char *title, const char *verb) {
     return true;
 }
 static void tab_row(const char *items[][3], int count, const char *selected, bool control) {
+    if (look_tabs(items, count, selected, control))
+        return;
     lv_obj_t *line = box(app.content, 0, 78, 674, 2, false);
     lv_obj_set_style_radius(line, 0, 0);
     lv_obj_set_style_bg_color(line, edge, 0);
@@ -851,6 +861,7 @@ void modal_frame(const char *title, int x, int y, int w, int h, bool critical) {
     lv_obj_set_height(t, 42);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    look_modal(frame, t);
     snprintf(modal_kind, sizeof(modal_kind), "%s", critical ? "fault" : "dialog");
 }
 void modal_message(const char *message) {
@@ -1185,7 +1196,7 @@ static void report_visible_page(void) {
     if (!app.fixture && app.service_link) {
         cJSON *r = cJSON_CreateObject();
         cJSON_AddStringToObject(r, "action", "view");
-        cJSON_AddStringToObject(r, "page", app.route);
+        cJSON_AddStringToObject(r, "page", look_visible_page(app.route));
         char *raw = cJSON_PrintUnformatted(r);
         cJSON_Delete(r);
         if (!platform_send(raw))
@@ -1410,6 +1421,7 @@ void ui_init(const char *assets, const char *socket) {
     edge = lv_color_hex(0x343e4b);
     fg = lv_color_hex(0xf0f3f7);
     muted = lv_color_hex(0xa4aebb);
+    look_init();
     app.screen = lv_scr_act();
     lv_obj_remove_style_all(app.screen);
     lv_obj_set_style_bg_color(app.screen, bg, 0);
@@ -1704,6 +1716,7 @@ void ui_data(cJSON *data) {
     lv_color_t previous = app.accent;
     if (strlen(accent) == 7)
         app.accent = lv_color_hex(strtoul(accent + 1, NULL, 16));
+    app.accent = look_accent(accent);
     app.revision++;
     if (!B("status.k2_cfs.fitted"))
         snprintf(app.selected_slot, sizeof(app.selected_slot), "E");
@@ -2133,6 +2146,7 @@ void ui_render(void) {
     memset(app.position_arrows, 0, sizeof(app.position_arrows));
     app.extrusion_temp = app.brush_live = NULL;
     app.status_label = app.time_label = app.layer_label = app.progress = app.percent = NULL;
+    look_reset();
     lv_obj_clean(app.content);
     lv_obj_clear_flag(app.content, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(app.content, LV_OBJ_FLAG_SCROLLABLE);
@@ -2156,9 +2170,11 @@ void ui_render(void) {
     }
     lv_obj_set_pos(app.content, LEFT, 0);
     lv_obj_set_size(app.content, 678, 480);
+    look_place();
     navigation();
+    look_nav();
     if (!strcmp(app.route, "home"))
-        view_home();
+        look_home() ? (void)0 : view_home();
     else if (!strcmp(app.route, "printer_status"))
         printer_status_view(policy);
     else
@@ -2167,6 +2183,7 @@ void ui_render(void) {
     if (current_scroll && (!strcmp(app.route, "files") || !strcmp(app.route, "recordings")))
         files_window_report(current_scroll);
     ui_update();
+    look_finish();
     app.rendered = true;
     views_overlay();
     lv_obj_update_layout(app.screen);
@@ -2198,6 +2215,7 @@ void ui_tick(void) {
     bool pressing = platform_pressed();
     if (app.nav_dirty && !pressing && app.nav && (!app.dirty || app.overlay)) {
         navigation();
+        look_nav();
         app.nav_dirty = false;
     }
     /* Preserve the spinner animation across unrelated status snapshots. */

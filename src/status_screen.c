@@ -58,6 +58,8 @@ void status_screen_progress(const char *title, const PresentationPolicy *policy)
 }
 
 void status_screen_render(const StatusScreen *screen) {
+    if (look_status(screen))
+        return;
     bool located = location_picture(app.content, screen->place, 0, 71, 271, 271, true) != NULL;
     if (screen->brush)
         brush_picture(app.content, 0, 66, 280, screen->brush);

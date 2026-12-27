@@ -10,6 +10,7 @@ from unittest import mock
 
 import action_policy
 import test_native_ui
+from screen_look import at
 import test_service
 from PIL import Image
 
@@ -264,20 +265,20 @@ class UIReview(unittest.TestCase):
             items, _ = self.render("home", data=data)
             history = [i for i in items if i["action"] == "route:history"]
             self.assertEqual(len(history), 1)
-            self.assertEqual(history[0]["rect"], [103, 289, 470, 80])
+            self.assertEqual(history[0]["rect"], at([103, 289, 470, 80], [460, 12, 328, 152]))
             image = Image.open(self.path / "screen.ppm").convert("RGB")
             rows = [
                 y
-                for y in range(289, 369)
+                for y in at(range(289, 369), range(94, 132))
                 if any(
                     all(v > 175 for v in image.getpixel((x, y)))
-                    for x in range(103, 515)
+                    for x in at(range(103, 515), range(470, 780))
                 )
             ]
             self.assertTrue(rows)
-            self.assertLessEqual(abs((min(rows) + max(rows)) / 2 - 329), 3)
+            self.assertLessEqual(abs((min(rows) + max(rows)) / 2 - at(329, 112)), 3)
             self.assertLessEqual(max(rows) - min(rows), 24)
-        items, _ = self.render("home", [{"tap": [310, 330]}], data=data)
+        items, _ = self.render("home", [{"tap": at([310, 330], [620, 110])}], data=data)
         self.assertFalse(any(i["action"] == "cancel_print" for i in items))
 
     def test_steps_disabled_when_unhomed_or_homing(self):

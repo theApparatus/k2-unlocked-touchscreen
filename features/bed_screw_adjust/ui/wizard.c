@@ -1,4 +1,5 @@
 /* Native wizard view. Synthetic flow is fixture-only; service owns real execution. */
+#define LOOK_FIXED_COLORS
 #include "screen.h"
 #include "bed_screw_wizard.h"
 #include <math.h>

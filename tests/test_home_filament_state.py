@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 import action_policy
 import test_native_ui
+from screen_look import at
 from PIL import Image, ImageChops
 
 
@@ -54,10 +55,16 @@ class HomeFilamentStateTests(unittest.TestCase):
         off["status"]["output_pin chamber_led"]["value"] = 0
         a = self.frame("home", on)
         b = self.frame("home", off)
-        self.assertEqual(a.getpixel((600, 400)), b.getpixel((600, 400)))
+        self.assertEqual(a.getpixel(at((600, 400), (552, 390))), b.getpixel(at((600, 400), (552, 390))))
         self.assertIsNotNone(
-            ImageChops.difference(a, b).crop((620, 410, 655, 445)).getbbox()
+            ImageChops.difference(a, b).crop(at((620, 410, 655, 445), (562, 390, 602, 430))).getbbox()
         )
+
+    @staticmethod
+    def readings():
+        """Where Home shows the nozzle, bed and chamber temperatures."""
+        return at([(637, y, 769, y + 32) for y in (43, 133, 223)],
+                  [(460 + i * 82, 222, 542 + i * 82, 262) for i in range(3)])
 
     def test_current_readings_are_centered_for_different_digit_counts(self):
         data = copy.deepcopy(self.data)
@@ -65,13 +72,13 @@ class HomeFilamentStateTests(unittest.TestCase):
             h.update(current=current, target=0)
         image = self.frame("home", data)
         bounds = []
-        for y in (43, 133, 223):
-            crop = image.crop((637, y, 769, y + 32))
+        for area in self.readings():
+            crop = image.crop(area)
             bounds.append(
                 crop.convert("L").point(lambda v: 255 if v > 100 else 0).getbbox()
             )
         for bounds_item in bounds:
-            self.assertLessEqual(abs((bounds_item[0] + bounds_item[2]) / 2 - 66), 1)
+            self.assertLessEqual(abs((bounds_item[0] + bounds_item[2]) / 2 - at(66, 41)), at(1, 2))
         self.assertLessEqual(max(b[1] for b in bounds) - min(b[1] for b in bounds), 1)
 
     def test_target_is_only_shown_while_approaching_it(self):
@@ -82,8 +89,7 @@ class HomeFilamentStateTests(unittest.TestCase):
         for h in data["heaters"]:
             h["target"] = 200
         holding = self.frame("home", data)
-        for y in (43, 133, 223):
-            region = (637, y, 769, y + 32)
+        for region in self.readings():
             self.assertIsNone(
                 ImageChops.difference(off, holding).crop(region).getbbox()
             )
@@ -92,14 +98,13 @@ class HomeFilamentStateTests(unittest.TestCase):
                 h["target"] = target
             approaching = self.frame("home", data)
             # Both heating and cooling retain the destination, on one line.
-            for y in (43, 133, 223):
-                region = (637, y, 769, y + 32)
+            for region in self.readings():
                 self.assertIsNotNone(
                     ImageChops.difference(holding, approaching).crop(region).getbbox()
                 )
                 self.assertIsNone(
                     ImageChops.difference(holding, approaching)
-                    .crop((637, y + 29, 769, y + 32))
+                    .crop((region[0], region[3] - at(3, 0) , region[2], region[3] + at(0, 2)))
                     .getbbox()
                 )
 

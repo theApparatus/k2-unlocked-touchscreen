@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from PIL import Image, ImageChops
 import test_native_ui
+from screen_look import at
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'developer-tools'))
 from demo_snapshot import preview_case
@@ -19,7 +20,7 @@ class PrinterSpoolColours(unittest.TestCase):
         return Image.open(self.path / 'screen.ppm').copy()
 
     def colour_count(self, image, rgb):
-        return sum(pixel[:3] == rgb for pixel in image.crop((265, 75, 410, 130)).get_flattened_data())
+        return sum(pixel[:3] == rgb for pixel in image.crop(at((265, 75, 410, 130), (160, 60, 370, 130))).get_flattened_data())
 
     def test_neutral_base_preserves_printer_colours_outside_spool_region(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))

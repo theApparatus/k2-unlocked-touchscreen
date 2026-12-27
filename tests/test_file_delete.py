@@ -6,6 +6,7 @@ from unittest import mock
 
 import action_policy
 import test_native_ui
+from screen_look import NEW_LOOK, at
 import test_service
 
 
@@ -149,23 +150,25 @@ class FileDeleteUITests(unittest.TestCase):
     render = test_native_ui.NativeUI.render
 
     def test_delete_confirmation_cancel_and_ok(self):
-        items, _ = self.render("files")
+        # The new look has one Delete, for the file that is open.
+        page, trash = at(("files", [735, 127]), ("file", [137, 420]))
+        items, _ = self.render(page)
         delete = next(
             i["action"] for i in items if i["action"].startswith("file_delete:")
         )
-        items, commands = self.render("files", [delete])
+        items, commands = self.render(page, [delete])
         self.assertTrue(any(i["action"] == "confirmed" for i in items))
         self.assertTrue(all(c["action"] == "files" for c in commands))
-        _, commands = self.render("files", [delete, "close"])
+        _, commands = self.render(page, [delete, "close"])
         self.assertTrue(all(c["action"] == "files" for c in commands))
-        _, commands = self.render("files", [delete, "confirmed"])
+        _, commands = self.render(page, [delete, "confirmed"])
         self.assertIn(
             {"action": "delete_file", "path": "part.gcode", "confirm": True}, commands
         )
-        items, commands = self.render("files", [{"tap": [735, 127]}])
+        items, commands = self.render(page, [{"tap": trash}])
         self.assertTrue(any(i["action"] == "confirmed" for i in items))
         self.assertFalse(any(c["action"] == "file" for c in commands))
-        items, _ = self.render("file")
+        items, _ = self.render(at("file", "files"))
         self.assertFalse(any(i["action"].startswith("file_delete:") for i in items))
 
     def test_recording_list_has_same_confirmed_delete_flow(self):
@@ -198,6 +201,8 @@ class FileDeleteUITests(unittest.TestCase):
         data["status"]["print_stats"].update(state="printing", filename="part.gcode")
         data["files"].append({"path": "keep.gcode"})
         data["availability"] = action_policy.availability(data["status"], True, [])
+        if NEW_LOOK:
+            return self.delete_while_printing(data)
         items, commands = self.render("files", [{"tap": [735, 127]}], data=data)
         self.assertTrue(any(i["action"] == "route:recordings" for i in items))
         self.assertFalse(any(c["action"] == "file" for c in commands))
@@ -211,6 +216,24 @@ class FileDeleteUITests(unittest.TestCase):
             {"action": "delete_file", "path": "keep.gcode", "confirm": True}, commands
         )
         self.assertEqual(sum(i["action"].startswith("file_open:") for i in items), 1)
+
+    def delete_while_printing(self, data):
+        """The same checks with the Delete that belongs to the open file."""
+        def delete(items):
+            return next(i for i in items if i["action"].startswith("file_delete:"))
+
+        items, commands = self.render("file", [{"tap": [137, 420]}], data=data)
+        self.assertTrue(any(i["action"] == "route:recordings" for i in items))
+        self.assertFalse(any(c["action"] == "file" for c in commands))
+        self.assertFalse(delete(items)["enabled"])
+        self.assertFalse(next(i for i in items if i["action"] == "review_mapping")["enabled"])
+        data["file"] = "keep.gcode"
+        items, _ = self.render("file", data=data)
+        self.assertTrue(delete(items)["enabled"])
+        items, commands = self.render("file", [{"tap": [137, 420]}, "confirmed"], data=data)
+        self.assertIn(
+            {"action": "delete_file", "path": "keep.gcode", "confirm": True}, commands
+        )
 
     def test_recording_save_icon_is_separate_from_delete_and_disabled_without_usb(self):
         data = copy.deepcopy(self.data)
@@ -256,5 +279,5 @@ class FileDeleteUITests(unittest.TestCase):
         self.render("files", data=data)
         thumbnail = Image.open(self.path / "screen.ppm").copy()
         difference = ImageChops.difference(baseline, thumbnail)
-        self.assertIsNotNone(difference.crop((111, 95, 167, 162)).getbbox())
-        self.assertIsNone(difference.crop((224, 90, 680, 168)).getbbox())
+        self.assertIsNotNone(difference.crop(at((111, 95, 167, 162), (470, 95, 550, 162))).getbbox())
+        self.assertIsNone(difference.crop(at((224, 90, 680, 168), (556, 90, 780, 168))).getbbox())

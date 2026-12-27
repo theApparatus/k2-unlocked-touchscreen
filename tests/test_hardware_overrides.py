@@ -649,7 +649,7 @@ class HardwareSwitchUITests(unittest.TestCase):
         data = ui.data
         data["cartographer"] = {"available": True, "enabled": False}
         items, _ = ui.render("settings", data=data)
-        tabs = [item["action"] for item in items if item["rect"][0] >= 103
+        tabs = [item["action"] for item in items if item["rect"][0] >= 96
                 and item["rect"][1] == 16 and item["action"].startswith("route:")]
         self.assertEqual(tabs, ["route:settings", "route:network", "route:storage",
                                 "route:software", "route:hardware", "route:system"])

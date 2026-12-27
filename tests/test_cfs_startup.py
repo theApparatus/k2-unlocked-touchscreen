@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 import action_policy
 import test_feature_interactions
 import test_native_ui
+from screen_look import at
 import test_service
 
 REASON = "CFS unit 1: ODOMETER_STALLED"
@@ -118,8 +119,8 @@ class ScreenTests(unittest.TestCase):
     def test_long_cfs_error_stays_clear_of_the_buttons(self):
         long = dict(FAILED, startup_error="CFS discovery failed: " + "unit 1 did not answer, " * 20)
         self.shown("filament", long)
-        self.assertGreater(len(self.crop((95, 336, 760, 394)).getcolors(10000)), 1)
-        self.assertEqual(len(self.crop((95, 394, 760, 397)).getcolors(10000)), 1)
+        self.assertGreater(len(self.crop(at((95, 336, 760, 394), (100, 380, 276, 464))).getcolors(10000)), 1)
+        self.assertEqual(len(self.crop(at((95, 394, 760, 397), (95, 366, 788, 374))).getcolors(10000)), 1)
 
     def test_color_names_stay_on_the_spools(self):
         for box in (WAITING, FAILED):
@@ -143,7 +144,7 @@ class ScreenTests(unittest.TestCase):
             items, commands = self.render("file", ["review_mapping", "start_print"], data)
             self.assertEqual(commands, [])
             self.assertFalse(next(i["enabled"] for i in items if i["action"] == "start_print"))
-            marks.append(self.crop((405, 55, 440, 90)).tobytes())
+            marks.append(self.crop(at((405, 55, 440, 90), (400, 110, 450, 150))).tobytes())
         self.assertNotEqual(*marks)
 
     def test_brushing_keeps_its_page_and_sidebar(self):

@@ -1,0 +1,705 @@
+/* The new look: colors, shared controls, navigation and status pages. */
+#define _POSIX_C_SOURCE 200809L
+#define LOOK_OWN_PALETTE
+#include "../screen.h"
+#include "../location.h"
+#include "../status_screen.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+/* Already on the grid, so look_finish() leaves it alone. */
+#define PLACED LV_OBJ_FLAG_USER_3
+
+static lv_color_t rgb(unsigned value) {
+    return lv_color_hex(value);
+}
+
+/* ---- Colors ---- */
+
+static const struct {
+    unsigned original, look;
+} palette[] = {
+    {0x07090c, LOOK_BACK},
+    {0x0b1016, LOOK_BACK},
+    {0x10151c, LOOK_BACK},
+    {0x10171e, LOOK_PANEL},
+    {0x111820, LOOK_BACK},
+    {0x161b22, LOOK_BACK},
+    {0x252c36, LOOK_BACK},
+    {0x151a22, LOOK_PANEL},
+    {0x222832, LOOK_PANEL},
+    {0x30343c, LOOK_PANEL},
+    {0x363e49, LOOK_LIGHT},
+    {0x9ba4b1, LOOK_LIGHT},
+    {0x9099a8, LOOK_LIGHT},
+    {0x253344, LOOK_TRACK},
+    {0x293440, LOOK_TRACK},
+    {0x29313d, LOOK_TRACK},
+    {0x333d4a, LOOK_TRACK},
+    {0x343e4b, LOOK_TRACK},
+    {0x384656, LOOK_TRACK},
+    {0x454f5c, LOOK_TRACK},
+    {0x556170, LOOK_OFF},
+    {0x596371, 0x69717a},
+    {0x596471, LOOK_TRACK},
+    {0x667381, LOOK_OFF},
+    {0x6a7685, LOOK_OFF},
+    {0x73909c, LOOK_GRAY},
+    {0xa4aebb, LOOK_GRAY},
+    {0xb5bfcb, LOOK_GRAY},
+    {0xf0f3f7, LOOK_LIGHT},
+    {0xf2f4f7, LOOK_LIGHT},
+    /* Warnings stand out by brightness, shape and words instead of hue. */
+    {0xe35d6a, LOOK_LIGHT},
+    {0xe6a75e, LOOK_LIGHT},
+    {0xe44747, LOOK_LIGHT},
+    {0xe5ad42, LOOK_LIGHT},
+    {0xe56969, LOOK_LIGHT},
+    {0xe8ae69, LOOK_LIGHT},
+    {0xee7272, LOOK_LIGHT},
+    {0xf27676, LOOK_LIGHT},
+    {0x77bfa8, LOOK_LIGHT},
+    {0x70c5b2, LOOK_LIGHT},
+    {0x233b42, LOOK_TILE},
+    /* Now in progress. */
+    {0x74aaff, LOOK_SAND},
+    {0x5ba6ff, LOOK_SAND},
+};
+
+lv_color_t look_color(uint32_t original) {
+    for (unsigned i = 0; i < sizeof(palette) / sizeof(palette[0]); i++)
+        if (palette[i].original == original)
+            return rgb(palette[i].look);
+    return rgb(original);
+}
+
+lv_color_t look_named_color(lv_color_t given, const char *hex, const char *source) {
+    if (*hex == '#')
+        hex++;
+    unsigned value = strtoul(hex, NULL, 16);
+    char written[16];
+    snprintf(written, sizeof(written), "\"%.8s\"", hex);
+    return strstr(source, written) ? look_color(value) : given;
+}
+
+/* The original blue is only the preset's default, so it becomes the new default.
+ * The other highlight colors stay available. */
+lv_color_t look_accent(const char *preference) {
+    if (strlen(preference) != 7 || !strcmp(preference, "#3d8bfd"))
+        return rgb(LOOK_SAND);
+    return rgb(strtoul(preference + 1, NULL, 16));
+}
+
+void look_init(void) {
+    app.accent = rgb(LOOK_SAND);
+}
+
+static bool light(lv_color_t color) {
+    return lv_color_brightness(color) > 120;
+}
+
+/* ---- Shared controls ---- */
+
+/* What lies on a panel needs its own shade; what lies on the page is a panel itself. */
+static bool on_panel(lv_obj_t *object) {
+    for (lv_obj_t *o = lv_obj_get_parent(object); o && o != app.content && o != app.overlay;
+         o = lv_obj_get_parent(o))
+        if (lv_obj_get_style_bg_opa(o, 0) > LV_OPA_50)
+            return true;
+    return false;
+}
+
+/* Marks the chosen item. It leaves the contents in place; a border moves them. */
+static void outline(lv_obj_t *object) {
+    lv_obj_set_style_outline_width(object, 3, 0);
+    lv_obj_set_style_outline_pad(object, -3, 0);
+    lv_obj_set_style_outline_color(object, rgb(LOOK_LIGHT), 0);
+}
+
+void look_box(lv_obj_t *object, bool selected) {
+    if (selected)
+        outline(object);
+    lv_obj_set_style_radius(object, 14, 0);
+    /* The width stays: it is part of every child's position. */
+    lv_color_t shade = rgb(on_panel(object) ? LOOK_TILE : LOOK_PANEL);
+    lv_obj_set_style_border_color(object, shade, 0);
+    lv_obj_set_style_bg_color(object, shade, 0);
+    int size = lv_obj_get_style_width(object, 0);
+    if (size == 32 && size == lv_obj_get_style_height(object, 0)) /* An empty checkbox */
+        lv_obj_set_style_border_color(object, rgb(LOOK_GRAY), 0);
+    /* Unavailable controls stay readable. */
+    lv_obj_set_style_opa(object, 140, LV_STATE_DISABLED);
+}
+
+static bool starts(const char *text, const char *start) {
+    return !strncmp(text, start, strlen(start));
+}
+
+/* What "selected" means depends on the control: the main button of a page, one
+ * of several choices, or the item that the buttons below act on. */
+typedef enum { MAIN_BUTTON, CHOICE, ITEM, PLAIN } Selection;
+static Selection selection(const char *action) {
+    static const char *const items[] = {"slot:", "mapping_set:", "part:", "timezone_pick:"};
+    static const char *const choices[] = {"step:",
+                                          "filter:",
+                                          "temp_draft:",
+                                          "unit:",
+                                          "parts:",
+                                          "key_shift",
+                                          "{\"action\":\"preference\""};
+    for (unsigned i = 0; i < sizeof(items) / sizeof(items[0]); i++)
+        if (starts(action, items[i]))
+            return ITEM;
+    for (unsigned i = 0; i < sizeof(choices) / sizeof(choices[0]); i++)
+        if (starts(action, choices[i]))
+            return CHOICE;
+    if (!strcmp(action, "usb_format")) /* Erases the drive: not the obvious thing to tap. */
+        return PLAIN;
+    return MAIN_BUTTON;
+}
+
+static void recolor(lv_obj_t *object, lv_color_t color) {
+    if (lv_obj_check_type(object, &lv_img_class))
+        lv_obj_set_style_img_recolor(object, color, 0);
+    else if (lv_obj_check_type(object, &lv_label_class))
+        lv_obj_set_style_text_color(object, color, 0);
+}
+
+/* Captions as large as fits in the button. */
+static void enlarge(lv_obj_t *button) {
+    lv_obj_t *caption = lv_obj_get_child(button, 0);
+    int room = lv_obj_get_style_width(button, 0) - 20, height = lv_obj_get_style_height(button, 0);
+    if (!caption || !lv_obj_check_type(caption, &lv_label_class) || height < 50)
+        return;
+    const char *words = lv_label_get_text(caption);
+    if (!*words || strchr(words, '\n'))
+        return;
+    const lv_font_t *const fonts[] = {&font_ui_22, &font_ui_20, &font_ui_18};
+    for (int i = height < 60; i < 3; i++)
+        if (lv_txt_get_width(words, strlen(words), fonts[i], 0, LV_TEXT_FLAG_NONE) <= room) {
+            lv_obj_set_style_text_font(caption, fonts[i], 0);
+            return;
+        }
+}
+
+static void fill(lv_obj_t *button, lv_color_t color) {
+    lv_obj_set_style_bg_color(button, color, 0);
+    lv_obj_set_style_border_color(button, color, 0);
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(button); i++)
+        recolor(lv_obj_get_child(button, i), rgb(light(color) ? LOOK_BACK : LOOK_LIGHT));
+    if (light(color)) {
+        /* Fading dark words on a light button would make them unreadable. */
+        lv_obj_set_style_opa(button, LV_OPA_COVER, LV_STATE_DISABLED);
+        lv_obj_set_style_bg_color(button, lv_color_mix(color, rgb(LOOK_BACK), 140),
+                                  LV_STATE_DISABLED);
+    }
+    lv_obj_set_style_bg_color(button, lv_color_mix(lv_color_white(), color, 90), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(button, lv_color_mix(lv_color_white(), color, 90),
+                                  LV_STATE_PRESSED);
+}
+
+void look_button(lv_obj_t *button, const char *action, bool selected) {
+    fill(button, rgb(on_panel(button) ? LOOK_TILE : LOOK_PANEL));
+    enlarge(button);
+    lv_obj_set_style_outline_width(button, 0, 0);
+    if (!selected || lv_obj_get_parent(button) == app.nav)
+        return;
+    Selection meaning = selection(action ? action : "");
+    if (meaning == ITEM)
+        outline(button);
+    else if (meaning != PLAIN)
+        fill(button, meaning == CHOICE ? rgb(LOOK_LIGHT) : app.accent);
+}
+
+/* Text and icons are dark on anything light. */
+lv_color_t look_ink(lv_obj_t *parent, lv_color_t color) {
+    bool bright = lv_obj_get_style_bg_opa(parent, 0) > LV_OPA_50 &&
+                  light(lv_obj_get_style_bg_color(parent, 0));
+    return bright && light(color) ? rgb(LOOK_BACK) : color;
+}
+
+bool look_icon_path(char *path, size_t size, const char *name, int pixels) {
+    if (pixels == 96) /* The place of a missing model picture. */
+        name = "model";
+    if (starts(name, "nav-"))
+        pixels = 38;
+    snprintf(path, size, "A:%s/look-%s-%d.png", app.assets, name, pixels);
+    if (access(path + 2, R_OK)) /* tests/test_look.py checks that this never happens. */
+        fprintf(stderr, "Missing icon: %s\n", path + 2);
+    return true;
+}
+
+void look_toggle(lv_obj_t *track, lv_obj_t *thumb, bool enabled) {
+    if (enabled)
+        lv_obj_set_style_bg_color(thumb, rgb(light(app.accent) ? LOOK_BACK : LOOK_LIGHT), 0);
+    else {
+        /* Off is hollow, so the state does not depend on two similar shades. */
+        lv_obj_set_style_bg_color(track, rgb(LOOK_PANEL), 0);
+        lv_obj_set_style_outline_color(track, rgb(LOOK_OFF), 0);
+        lv_obj_set_style_outline_width(track, 3, 0);
+        lv_obj_set_style_outline_pad(track, -3, 0);
+        lv_obj_set_style_bg_color(thumb, rgb(LOOK_OFF), 0);
+        lv_obj_set_style_transform_width(thumb, -5, 0);
+        lv_obj_set_style_transform_height(thumb, -5, 0);
+    }
+}
+
+/* The two-part switch: a light half with dark words is the choice in effect. */
+void look_segment(lv_obj_t *track, int chosen, bool available) {
+    if (chosen < 0)
+        return;
+    lv_obj_set_style_bg_color(lv_obj_get_child(track, 0), rgb(available ? LOOK_LIGHT : LOOK_GRAY),
+                              0);
+    lv_obj_set_style_text_color(lv_obj_get_child(track, chosen + 1), rgb(LOOK_BACK), 0);
+}
+
+/* Disabled, but only because it is a label. */
+void look_solid(lv_obj_t *object) {
+    lv_obj_set_style_opa(object, LV_OPA_COVER, LV_STATE_DISABLED);
+}
+
+void look_scroll(lv_obj_t *area) {
+    lv_obj_set_style_width(area, 4, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(area, rgb(LOOK_GRAY), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(area, LV_OPA_COVER, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(area, 2, LV_PART_SCROLLBAR);
+}
+
+void look_modal(lv_obj_t *frame, lv_obj_t *title) {
+    (void)title;
+    lv_obj_set_style_radius(frame, 18, 0);
+    lv_obj_set_style_bg_opa(app.overlay, 200, 0);
+}
+
+/* ---- Building blocks ---- */
+
+void look_page(void) {
+    lv_obj_set_pos(app.content, 0, 0);
+    lv_obj_set_size(app.content, WIDTH, HEIGHT);
+}
+
+lv_obj_t *look_card(int x, int y, int width, int height) {
+    lv_obj_t *card = box(app.content, x, y, width, height, false);
+    lv_obj_set_style_border_width(card, 0, 0);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(card, PLACED);
+    return card;
+}
+
+void look_symbol(lv_obj_t *parent, const char *name, int center_x, int center_y, int size,
+                 unsigned color) {
+    icon(parent, name, center_x - size / 2, center_y - size / 2, size, rgb(color));
+}
+
+lv_obj_t *look_text(lv_obj_t *parent, const char *value, int x, int y, int width,
+                    const lv_font_t *font, unsigned color, lv_text_align_t align) {
+    lv_obj_t *label = text(parent, value, x, y, width, font, false);
+    lv_obj_set_style_text_color(label, look_ink(parent, rgb(color)), 0);
+    lv_obj_set_style_text_align(label, align, 0);
+    lv_obj_set_height(label, font->line_height);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    return label;
+}
+
+lv_obj_t *look_tile(const char *icon, const char *label, int x, int y, int width, int height,
+                    const char *action, LookTile kind) {
+    lv_obj_t *tile =
+        button(app.content, "", x, y, width, height, action, kind == TILE_MAIN && action);
+    lv_obj_set_style_border_width(tile, 0, 0);
+    lv_obj_add_flag(tile, PLACED);
+    lv_obj_set_ext_click_area(tile, 4);
+    bool two_lines = height >= 80;
+    if (icon)
+        look_symbol(tile, icon, width / 2, two_lines ? height / 2 - 12 : height / 2, 38,
+                    LOOK_LIGHT);
+    if (label) {
+        const lv_font_t *font = &font_ui_18;
+        if (lv_txt_get_width(label, strlen(label), font, 0, LV_TEXT_FLAG_NONE) > width - 10)
+            font = &font_ui_16;
+        look_text(tile, label, 2, height - 31, width - 4, font, LOOK_LIGHT, LV_TEXT_ALIGN_CENTER);
+    }
+    return tile;
+}
+
+lv_obj_t *look_action(const char *icon, const char *label, int columns_left, int columns,
+                      const char *action, LookTile kind) {
+    return look_tile(icon, label, GRID_LEFT + GRID_WIDTH + 8 - columns_left * 84, GRID_ROW,
+                     columns * 84 - 8, GRID_ROW_HEIGHT, action, kind);
+}
+
+lv_obj_t *look_spool(lv_obj_t *parent, int center_x, int center_y, int radius, lv_color_t color,
+                     const char *letter) {
+    lv_obj_t *spool =
+        box(parent, center_x - radius, center_y - radius, radius * 2, radius * 2, false);
+    lv_obj_clear_flag(spool, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(spool, radius, 0);
+    lv_obj_set_style_bg_color(spool, color, 0);
+    lv_obj_set_style_border_color(spool, rgb(LOOK_LIGHT), 0);
+    lv_obj_set_style_border_width(spool, 2, 0);
+    if (!letter)
+        return spool;
+    int hub = radius / 2;
+    lv_obj_t *center = box(spool, 0, 0, hub * 2, hub * 2, false);
+    lv_obj_clear_flag(center, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(center);
+    lv_obj_set_style_radius(center, hub, 0);
+    lv_obj_set_style_bg_color(center, rgb(LOOK_BACK), 0);
+    lv_obj_set_style_border_color(center, rgb(LOOK_LIGHT), 0);
+    lv_obj_set_style_border_width(center, 2, 0);
+    const lv_font_t *font = strlen(letter) > 1 ? &font_ui_14
+                            : radius > 40      ? &font_ui_28
+                            : radius > 28      ? &font_ui_20
+                                               : &font_ui_16;
+    lv_obj_t *label = text(center, letter, 0, 0, hub * 2, font, false);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(label, LV_ALIGN_CENTER, 0, 0);
+    return spool;
+}
+
+lv_obj_t *look_bar(lv_obj_t *parent, int x, int y, int width, int percent) {
+    lv_obj_t *bar = lv_bar_create(parent);
+    lv_obj_set_pos(bar, x, y);
+    lv_obj_set_size(bar, width, 12);
+    for (unsigned part = LV_PART_MAIN; part <= LV_PART_INDICATOR; part += LV_PART_INDICATOR) {
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, part);
+        lv_obj_set_style_radius(bar, 6, part);
+    }
+    lv_obj_set_style_bg_color(bar, rgb(LOOK_TRACK), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(bar, app.accent, LV_PART_INDICATOR);
+    lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_bar_set_value(bar, percent, LV_ANIM_OFF);
+    return bar;
+}
+
+/* ---- Titles and tabs ---- */
+
+/* The strip at the top. Its x position follows the content area. */
+static lv_obj_t *strip(int height) {
+    int offset = lv_obj_get_style_x(app.content, 0);
+    return look_card(GRID_LEFT - offset, GRID_TOP, GRID_WIDTH, height);
+}
+
+static lv_obj_t *strip_button(lv_obj_t *bar, int x, int width, const char *action) {
+    lv_obj_t *target = button(bar, "", x, 4, width, 56, action, false);
+    lv_obj_set_pos(target, x, 4);
+    lv_obj_set_size(target, width, 56);
+    lv_obj_set_ext_click_area(target, GRID_TOP);
+    lv_obj_set_style_radius(target, 11, 0);
+    lv_obj_set_style_border_width(target, 0, 0);
+    return target;
+}
+
+bool look_header(const char *title) {
+    /* Lower than the tabs, because the original pages start right below. */
+    const int height = 60;
+    lv_obj_t *bar = strip(height);
+    lv_obj_t *back = strip_button(bar, 2, 64, "back");
+    lv_obj_set_y(back, 2);
+    lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_opa(back, LV_OPA_COVER, LV_STATE_PRESSED);
+    look_symbol(back, "back", 32, 28, 34, LOOK_LIGHT);
+    look_text(bar, title, 76, (height - font_ui_25.line_height) / 2, GRID_WIDTH - 92, &font_ui_25,
+              LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+    return true;
+}
+
+/* The open tab shows its icon and name, the others only their icon. With two
+ * or three tabs there is room for every name. */
+bool look_tabs(const char *items[][3], int count, const char *selected, bool control) {
+    /* The print files share their page with the picture of the chosen one. */
+    bool files = !strcmp(items[0][0], "files") && !strcmp(selected, "files");
+    lv_obj_t *bar = files ? look_card(0, GRID_TOP, GRID_RIGHT_WIDTH, GRID_HEAD) : strip(GRID_HEAD);
+    int total = files ? GRID_RIGHT_WIDTH : GRID_WIDTH;
+    const lv_font_t *font = files ? &font_ui_22 : &font_ui_24;
+    bool names = count < 4;
+    int wide = names ? total / count : 192;
+    int narrow = names ? wide : (total - wide) / (count - 1);
+    int x = 0;
+    for (int i = 0; i < count; i++) {
+        const char **item = items[i];
+        bool browser = !strcmp(items[0][0], "files");
+        const char *caption = browser                    ? i ? "Videos" : "Prints"
+                              : !strcmp(item[0], "heat") ? "Heat"
+                                                         : item[1];
+        bool active = !strcmp(item[0], selected);
+        int width = active ? wide : narrow;
+        char action[100];
+        snprintf(action, sizeof(action), "route:%s", item[0]);
+        bool blocked = *ui_control_reason(action);
+        lv_obj_t *tab = strip_button(bar, x + 4, width - 8, action);
+        if (!active)
+            lv_obj_set_style_bg_opa(tab, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_opa(tab, LV_OPA_COVER, LV_STATE_DISABLED);
+        const char *symbol = control && !strcmp(item[0], "filament") && !B("status.k2_cfs.fitted")
+                                 ? "disc-3"
+                             : browser && !i ? "model"
+                                             : item[2];
+        unsigned color = blocked ? LOOK_OFF : active ? LOOK_LIGHT : LOOK_GRAY;
+        lv_point_t name = {0, 0};
+        if (active || names)
+            lv_txt_get_size(&name, caption, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        int start = (width - 8 - 34 - (name.x ? 10 + name.x : 0)) / 2;
+        look_symbol(tab, symbol, start + 17, 28, 34, color);
+        if (name.x)
+            look_text(tab, caption, start + 44, (56 - font->line_height) / 2, name.x + 2, font,
+                      color, LV_TEXT_ALIGN_LEFT);
+        if (blocked) {
+            lv_obj_t *badge = box(tab, start + 22, 28, 26, 26, false);
+            lv_obj_clear_flag(badge, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_style_radius(badge, 13, 0);
+            lv_obj_set_style_border_width(badge, 0, 0);
+            look_symbol(badge, "lock", 13, 13, 22, LOOK_LIGHT);
+        }
+        x += width;
+    }
+    return true;
+}
+
+/* ---- Navigation ---- */
+
+/* navigation() has already chosen the pages, locks, status and its target. This
+ * only redraws what it made: four pages, then at most one status. */
+void look_nav(void) {
+    if (!app.nav)
+        return;
+    lv_obj_set_style_border_width(app.nav, 0, 0);
+    lv_obj_set_style_bg_color(app.nav, rgb(LOOK_PANEL), 0);
+    lv_obj_set_style_bg_opa(app.nav, LV_OPA_COVER, 0);
+    static const char *const names[] = {"nav-house", "nav-printer-3d", "nav-folder-open",
+                                        "nav-settings"};
+    for (unsigned i = 0; i < 4 && i < lv_obj_get_child_cnt(app.nav); i++) {
+        lv_obj_t *page = lv_obj_get_child(app.nav, i);
+        bool open = lv_obj_get_style_bg_opa(page, 0) > 0;
+        bool locked = lv_obj_has_state(page, LV_STATE_DISABLED);
+        lv_obj_set_pos(page, 10, 12 + i * 84);
+        lv_obj_set_size(page, 64, 64);
+        lv_obj_set_ext_click_area(page, 10);
+        lv_obj_set_style_bg_color(page, rgb(LOOK_TILE), 0);
+        lv_obj_set_style_opa(page, LV_OPA_COVER, LV_STATE_DISABLED);
+        /* Every button starts with a caption, here an empty one, then the icon. */
+        lv_obj_del(lv_obj_get_child(page, 1));
+        look_symbol(page, names[i], 32, 32, 38, open ? LOOK_LIGHT : locked ? LOOK_OFF : LOOK_GRAY);
+        if (locked && !open) {
+            lv_obj_t *badge = box(page, 38, 38, 28, 28, false);
+            lv_obj_clear_flag(badge, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_style_radius(badge, 14, 0);
+            lv_obj_set_style_border_width(badge, 0, 0);
+            look_symbol(badge, "lock", 14, 14, 22, LOOK_LIGHT);
+        }
+        if (i == 3 && ui_update_available()) {
+            lv_obj_t *dot = lv_obj_get_child(page, 1);
+            lv_obj_set_pos(dot, 46, 6);
+            lv_obj_set_style_bg_color(dot, rgb(LOOK_LIGHT), 0);
+            lv_obj_move_foreground(dot);
+        }
+    }
+    if (lv_obj_get_child_cnt(app.nav) < 5)
+        return;
+    lv_obj_t *status = lv_obj_get_child(app.nav, 4);
+    lv_obj_t *mark = lv_obj_get_child(status, 1), *caption = lv_obj_get_child(status, 2);
+    bool problem = lv_obj_check_type(mark, &lv_img_class);
+    lv_obj_set_pos(status, 4, 368);
+    lv_obj_set_size(status, 76, 100);
+    lv_obj_set_ext_click_area(status, 4);
+    lv_obj_set_style_opa(status, LV_OPA_COVER, LV_STATE_DISABLED);
+    if (problem) {
+        /* The only white tile on a normal page. */
+        lv_obj_set_style_bg_opa(status, LV_OPA_COVER, 0);
+        fill(status, rgb(LOOK_LIGHT));
+        lv_obj_del(mark);
+        look_symbol(status, "warning", 38, 28, 40, LOOK_LIGHT);
+    } else {
+        lv_obj_set_pos(mark, 16, 4);
+        lv_obj_set_size(mark, 44, 44);
+        lv_obj_set_style_arc_width(mark, 4, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(mark, 4, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(mark, rgb(LOOK_LIGHT), LV_PART_INDICATOR);
+        if (!strcmp(lv_label_get_text(caption), "Brushing\nnozzle"))
+            look_symbol(status, "brush", 38, 26, 32, LOOK_LIGHT);
+    }
+    lv_obj_set_pos(caption, 0, 54);
+    lv_obj_set_size(caption, 76, 44);
+    lv_obj_set_style_text_font(caption, problem ? &font_ui_13 : &font_ui_15, 0);
+}
+
+/* The open file is shown beside the list, which needs its small pictures and
+ * updates just as on the page of the list alone. */
+const char *look_visible_page(const char *route) {
+    return strcmp(route, "file") ? route : "files";
+}
+
+/* ---- Page placement ---- */
+
+/* Pages without their own layout were drawn 674 wide. */
+enum { ORIGINAL_WIDTH = 674 };
+
+void look_place(void) {
+    lv_obj_set_pos(app.content, GRID_LEFT, 0);
+    lv_obj_set_size(app.content, WIDTH - GRID_LEFT, HEIGHT);
+}
+
+static int stretched(int value) {
+    return (value * GRID_WIDTH + ORIGINAL_WIDTH / 2) / ORIGINAL_WIDTH;
+}
+
+/* A wider row keeps what is at its right edge at the right edge. */
+static void widen(lv_obj_t *row, int extra) {
+    int width = lv_obj_get_width(row);
+    lv_obj_set_width(row, width + extra);
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(row); i++) {
+        lv_obj_t *child = lv_obj_get_child(row, i);
+        if (lv_obj_get_style_align(child, 0) != LV_ALIGN_DEFAULT)
+            continue;
+        int x = lv_obj_get_style_x(child, 0), size = lv_obj_get_width(child);
+        if (x > width / 2)
+            lv_obj_set_x(child, x + extra);
+        else if (size > width * 7 / 10 && !lv_obj_check_type(child, &lv_img_class))
+            lv_obj_set_width(child, size + extra);
+    }
+}
+
+static void stretch(lv_obj_t *parent) {
+    for (unsigned i = 0; i < lv_obj_get_child_cnt(parent); i++) {
+        lv_obj_t *child = lv_obj_get_child(parent, i);
+        if (lv_obj_has_flag(child, PLACED) || lv_obj_get_style_align(child, 0) != LV_ALIGN_DEFAULT)
+            continue;
+        int x = lv_obj_get_style_x(child, 0), width = lv_obj_get_width(child);
+        bool list = lv_obj_has_flag(child, LV_OBJ_FLAG_SCROLLABLE) &&
+                    !lv_obj_check_type(child, &lv_slider_class) && lv_obj_get_child_cnt(child);
+        if (width > ORIGINAL_WIDTH - 40) {
+            if (list) {
+                stretch(child);
+                lv_obj_set_width(child, width + GRID_WIDTH - ORIGINAL_WIDTH + 8);
+            } else
+                widen(child, GRID_WIDTH - ORIGINAL_WIDTH);
+            continue;
+        }
+        lv_obj_set_x(child, stretched(x));
+        bool shape = lv_obj_check_type(child, &lv_obj_class);
+        if (shape && lv_obj_has_flag(child, LV_OBJ_FLAG_CLICKABLE) && width > 60 &&
+            lv_obj_get_height(child) != width)
+            lv_obj_set_width(child, stretched(x + width) - stretched(x));
+    }
+}
+
+void look_finish(void) {
+    /* A page with its own layout starts at the screen's corner. */
+    if (lv_obj_get_style_x(app.content, 0) != GRID_LEFT)
+        return;
+    lv_obj_update_layout(app.content);
+    stretch(app.content);
+}
+
+/* ---- Status pages: faults, bed debris, print problems, nozzle cleaning ---- */
+
+static const char *action_icon(const char *action) {
+    static const char *const icons[][2] = {{"restart:", "restart"},
+                                           {"brush:CANCEL", "close"},
+                                           {"brush:REHEAT", "flame"},
+                                           {"brush:DONE", "check"},
+                                           {"brush:CLEAN", "check"},
+                                           {"brush:START", "play"},
+                                           {"route:objects", "skip-object"},
+                                           {"cancel_print", "square"},
+                                           {"failed_print_cancel", "square"},
+                                           {"failed_print_continue", "play"},
+                                           {"gcode_prompt_button:0", "restart"},
+                                           {"gcode_prompt_button:", "close"},
+                                           {"back", "check"}};
+    for (unsigned i = 0; action && i < sizeof(icons) / sizeof(icons[0]); i++)
+        if (starts(action, icons[i][0]))
+            return icons[i][1];
+    return "close";
+}
+
+static void status_action(const char *label, const char *action, int columns_left, bool main) {
+    if (!label)
+        return;
+    const char *symbol = !strcmp(label, "Back") ? "back" : action_icon(action);
+    look_action(symbol, label, columns_left, 2, action, main ? TILE_MAIN : TILE_PLAIN);
+}
+
+static lv_obj_t *status_picture(const char *name, int x, int y, int width, int height) {
+    char path[1400];
+    snprintf(path, sizeof(path), "%s/%s.png", app.assets, name);
+    return ui_image_fit(app.content, path, x, y, width, height);
+}
+
+/* The bright form of a card, for faults. */
+void look_alert(lv_obj_t *card) {
+    fill(card, rgb(LOOK_LIGHT));
+    look_symbol(card, "warning", 48, lv_obj_get_style_height(card, 0) / 2, 40, LOOK_LIGHT);
+}
+
+bool look_status(const StatusScreen *screen) {
+    look_page();
+    /* Nozzle cleaning is a normal page; everything else here is a problem. */
+    bool problem = !screen->live_line;
+    lv_obj_t *head_strip = look_card(GRID_LEFT, GRID_TOP, GRID_WIDTH, GRID_HEAD);
+    if (problem)
+        look_alert(head_strip);
+    look_text(head_strip, screen->title, problem ? 82 : 20,
+              (GRID_HEAD - font_ui_30.line_height) / 2, problem ? GRID_WIDTH - 100 : 340,
+              &font_ui_30, LOOK_LIGHT, LV_TEXT_ALIGN_LEFT);
+
+    const int size = GRID_BODY_HEIGHT;
+    bool located =
+        location_picture(app.content, screen->place, GRID_LEFT, GRID_BODY, size, size, true);
+    if (screen->brush) {
+        look_card(GRID_LEFT, GRID_BODY, size, size);
+        brush_picture(app.content, GRID_LEFT, GRID_BODY, size, screen->brush);
+    } else if (!located) {
+        look_card(GRID_LEFT, GRID_BODY, size, size);
+        /* The overlays belong to a 271 pixel picture at (-3, 71). */
+        int left = GRID_LEFT + (size - 264) / 2 + 3, top = GRID_BODY + (size - 264) / 2 - 71;
+        status_picture("status-printer-base", left - 3, top + 71, 264, 264);
+        if (screen->overlay)
+            status_picture(screen->overlay, left + screen->overlay_x * 264 / 271,
+                           top + 2 + (screen->overlay_y - 12) * 264 / 271,
+                           screen->overlay_width * 264 / 271, screen->overlay_height * 264 / 271);
+        if (screen->toolhead_overlay)
+            status_picture(screen->toolhead_overlay, left + 116, top + 107, 28, 30);
+    }
+
+    int left = GRID_LEFT + size + GRID_GAP, width = GRID_WIDTH - size - GRID_GAP;
+    look_card(left, GRID_BODY, width, size);
+    lv_obj_t *area = scroll_area(GRID_BODY + 14, GRID_BODY + size - 14);
+    lv_obj_set_pos(area, left + 18, GRID_BODY + 14);
+    lv_obj_set_size(area, width - 24, size - 28);
+    char *brief = located ? location_short_message(screen->detail) : NULL;
+    text(area, brief ? brief : screen->detail, 0, 0, width - 40, &font_ui_20, false);
+    free(brief);
+
+    bool three = screen->tertiary_label != NULL;
+    status_action(screen->secondary_label, screen->secondary_action, three ? 6 : 4, false);
+    status_action(screen->tertiary_label, screen->tertiary_action, 4, false);
+    status_action(screen->primary_label, screen->primary_action, 2, true);
+    return true;
+}
+
+/* The temperature and time while cleaning by hand: dark on white, because the
+ * nozzle is hot. */
+void look_brush_live(void) {
+    const char *stage = S("status.nozzle_brush.stage");
+    bool hot =
+        !strcmp(stage, "heating") || !strcmp(stage, "brushing") || !strcmp(stage, "hands_clear");
+    lv_obj_t *label = app.brush_live;
+    lv_obj_t *pill = box(app.content, GRID_LEFT + GRID_WIDTH - 332, GRID_TOP + 4, 328, 56, false);
+    lv_obj_clear_flag(pill, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(pill, 11, 0);
+    lv_obj_set_style_border_width(pill, 0, 0);
+    if (!hot) {
+        lv_obj_add_flag(pill, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    fill(pill, rgb(LOOK_LIGHT));
+    look_symbol(pill, "flame", 30, 28, 30, LOOK_LIGHT);
+    lv_obj_set_parent(label, pill);
+    lv_obj_set_width(label, 268);
+    lv_obj_set_style_text_font(label, &font_ui_24, 0);
+    lv_obj_set_style_text_color(label, rgb(LOOK_BACK), 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_pos(label, 54, (56 - font_ui_24.line_height) / 2);
+}

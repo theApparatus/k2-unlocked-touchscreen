@@ -186,6 +186,8 @@ Paths below are relative to the repository root:
 | `src/views.c` | Screen layouts, keyboard and UI actions |
 | `src/printer_art.c` | Cached spool masks, unit selection inputs and colour updates |
 | `src/model_picture.c` | The model on Home during a print and on a selected file |
+| `src/look/` | The look: colors, controls, navigation and the main pages. See [The look](#the-look) |
+| `assets/look/` | Its fonts and icons, and the script that prepares them |
 | `src/location.c` | "Show me where" pictures of a place in the printer |
 | `src/brush_picture.c` | Pictures for cleaning the nozzle by hand |
 | `src/parts.c`, `backend/parts.py` | Where named parts such as fans are, and what they are doing |
@@ -903,3 +905,22 @@ Run `sh developer-tools/preview.sh --case log-export` for the full-screen
 **Collecting and saving logs** view. The real action uses K2 System's `usb.logs`
 method with the selected drive ID. Deploy the matching K2 System service and
 firmware containing `/usr/bin/k2-logs` before this touchscreen build.
+
+## The look
+
+`src/look` replaces how the screen looks. What a control does, when it is locked, and what must be
+confirmed stay in the original code. Build with `-DSCREEN_LOOK=OFF` for the original look.
+
+| File | Purpose |
+| --- | --- |
+| `src/look/look.h` | Colors, page grid and the hooks that the original files call |
+| `src/look/look.c` | Shared controls, titles, tabs, navigation, fault and cleaning pages |
+| `src/look/page_code.h` | Home, Heat, Move, Filament, Files, print start and Display. Part of `views.c` |
+| `assets/look/build.py` | Fonts and icons. `build_assets.py` runs it |
+| `tests/test_look.py` | Compares both looks: same actions, same locks |
+
+After an update from upstream, run the tests with both looks. `test_look.py` names each original
+page that changed. Its first lines explain how to record a new reference.
+
+Icons come from Material Design Icons (Apache 2.0) and Fluidd (GPL 3.0). The font is Inter Tight
+(SIL Open Font License 1.1). Their notices are in `assets/` and ship with the package.

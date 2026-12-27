@@ -27,7 +27,13 @@ static const ViewSpec views[] = {
       "status.filament_switch_sensor filament_sensor", "platform.file_thumbnail",
       "filament_activity", "status.k2_cfs.rfid_supported", "status.k2_cfs.print_locked_slots"}},
     {"files", {"files", "files_refresh", "settings"}},
-    {"file", {"metadata", "file", "file_read", "platform.file_thumbnail", "slots", "settings"}},
+    {"file",
+     {
+         "metadata", "file", "file_read", "platform.file_thumbnail", "slots", "settings",
+#ifdef SCREEN_LOOK
+         "files", "files_refresh" /* The list is on the same page. */
+#endif
+     }},
     {"refill_sequence", {"refill", "slots"}},
     {"settings|display|timers|refill",
      {"prefs", "refill", "settings", "cfs_units", "status.k2_cfs.fitted", "platform.timelapse",
