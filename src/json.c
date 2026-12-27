@@ -58,7 +58,7 @@ void ui_resources_load(cJSON *update) {
         cJSON_Delete(data);
         return;
     }
-    const char *keys[] = {"settings", "zones", "timezone_presets", "tune_limits"};
+    const char *keys[] = {"settings", "parts", "zones", "timezone_presets", "tune_limits"};
     for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         cJSON *item = cJSON_DetachItemFromObjectCaseSensitive(data, keys[i]);
         if (item)

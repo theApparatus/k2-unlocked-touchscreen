@@ -1,0 +1,7 @@
+{
+  "description": "Motor fault at the filament cutter, outside the bed.",
+  "scenario": "fault-cutter",
+  "page": "home",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

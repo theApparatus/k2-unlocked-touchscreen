@@ -64,10 +64,19 @@ ACTIONS = {
     "unload": rule(
         "Unloading filament", MACHINE | {"fan:part"}, pause=True
     ),
+    "release": rule(
+        "Releasing filament", MACHINE | {"fan:part"}, pause=True
+    ),
+    "release_rest": rule("Releasing filament", MACHINE, pause=True),
     "rfid_refresh": rule("Reading RFID", MACHINE, pause=True),
     "calibrate": rule(
         "Calibrating", MACHINE | FANS | {"bed", "chamber"}, idle=True
     ),
+    "nozzle_brush": rule(
+        "Cleaning nozzle by hand", MACHINE | FANS | {"bed", "chamber"}, idle=True
+    ),
+    # Answers must get through while the head is still moving.
+    "nozzle_brush_control": rule("Answering", {"nozzle_brush"}, interrupt=True),
     "calibration_result": rule("Saving calibration", MACHINE, idle=True),
     "start": rule(
         "Starting print",
@@ -122,8 +131,10 @@ ACTIONS = {
 PRINTER_ERROR_ACTIONS = frozenset({
     "first_run_calibrate", "hardware_apply", "screw_wizard", "micro_swiss",
     "dxc2", "cartographer", "home", "jog", "position", "move_step",
-    "motors", "extrude", "load", "unload", "rfid_refresh", "calibrate",
-    "calibration_result", "start", "mesh_profile", "save_config",
+    "motors", "extrude", "load", "unload", "release", "release_rest",
+    "rfid_refresh", "calibrate",
+    "calibration_result", "nozzle_brush", "nozzle_brush_control", "start",
+    "mesh_profile", "save_config",
     "temperature", "fan", "light", "heaters_off", "tune", "exclude",
     "pause", "resume", "cancel", "restart", "firmware_restart", "plr",
 })
@@ -212,6 +223,10 @@ def activity_interlock(request, spec, status, *, bed_inspection_retry=False):
     return ""
 
 
+def nozzle_brush_active(status):
+    return (status.get("nozzle_brush") or {}).get("stage", "idle") != "idle"
+
+
 def automatic_rfid_reading(status):
     # Insertion and startup reads have no manual API request. A deferred
     # insertion can remain pending without the reader actually running.
@@ -263,6 +278,12 @@ def reason(request, status, connected, operations, *, bed_inspection_retry=False
             )
             else ""
         )
+    # Klipper refuses anything that moves or heats while a hand is inside.
+    if (nozzle_brush_active(status)
+            and (spec.interrupt or "*" in spec.resources
+                 or spec.resources & (MACHINE | FANS | {"bed", "chamber", "tuning"}))
+            and request.get("action") not in ("nozzle_brush_control", "heaters_off")):
+        return "Finish cleaning the nozzle first"
     if request.get("action") in ("temperature", "fan"):
         operations = tuple(
             op
@@ -289,7 +310,9 @@ def reason(request, status, connected, operations, *, bed_inspection_retry=False
                 and op.get("kind") != "home"
             ):
                 return "Calibration in progress"
-            if op.get("action") in ("load", "unload", "start"):
+            if op.get("action") in (
+                "load", "unload", "release", "release_rest", "start"
+            ):
                 return op["label"] + " in progress"
     homed = set((status.get("toolhead", {}).get("homed_axes") or ""))
     if request.get("action") == "move_step" and not (
@@ -311,12 +334,14 @@ def reason(request, status, connected, operations, *, bed_inspection_retry=False
         needed = "xy" if axis in ("x", "y") else "z"
         if not set(needed) <= homed:
             return "Home XY first" if needed == "xy" else "Home Z first"
-    if request.get("action") == "unload":
+    if request.get("action") in ("unload", "release", "release_rest"):
         sensor = status.get("filament_switch_sensor filament_sensor", {}).get(
             "filament_detected"
         )
         if sensor is False and not status.get("k2_cfs", {}).get("active_slot"):
             return "No filament in the extruder"
+        if sensor is not False and request["action"] == "release_rest":
+            return "Pull the filament out at the printhead first"
     if (
         request.get("action") == "delete_file"
         and request.get("path")
@@ -460,7 +485,7 @@ def display_telemetry(page, status, connected):
         or not reason({"action": "move_step"}, status, connected, ())
     )
     tuning = page == "tune" and connected and status.get("print_stats", {}).get("state") in ("printing", "paused")
-    return bool(motion), bool(tuning)
+    return bool(motion), bool(tuning), page == "parts"
 
 
 def availability_inputs(status, connected, operations):
@@ -479,6 +504,7 @@ def availability_inputs(status, connected, operations):
         status.get("configfile", {}).get("save_config_pending"),
         status.get("motor_control", {}).get("motor_ready"),
         bool(status.get("bed_inspection", {}).get("blocked")),
+        nozzle_brush_active(status),
         status.get("print_stats", {}).get("filename", ""),
         tuple(key in status.get("gcode_move", {}) for key in ("position", "gcode_position", "speed_factor", "extrude_factor", "homing_origin")),
         status.get("filament_switch_sensor filament_sensor", {}).get("filament_detected"),

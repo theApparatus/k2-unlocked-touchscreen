@@ -177,9 +177,17 @@ class PolicyTests(unittest.TestCase):
             for key in ("cfs_insertion_read", "cfs_startup_read"):
                 self.assertTrue(availability["preference:" + key]["enabled"])
 
+    def test_the_cfs_pulls_the_rest_only_from_a_clear_printhead(self):
+        self.s.status["k2_cfs"] = dict(self.s.status.get("k2_cfs", {}), active_slot="1A")
+        for sensor, blocked in ((True, True), (None, True), (False, False)):
+            with self.subTest(sensor=sensor):
+                self.s.status["filament_switch_sensor filament_sensor"]["filament_detected"] = sensor
+                reason = action_policy.reason({"action": "release_rest"}, self.s.status, True, [])
+                self.assertEqual("at the printhead" in reason, blocked, reason)
+
     def test_native_cfs_actions_follow_print_state(self):
         self.s.status["filament_switch_sensor filament_sensor"]["filament_detected"] = False
-        actions = ("load", "unload", "rfid_refresh")
+        actions = ("load", "unload", "release", "rfid_refresh")
         for state, enabled in (("standby", True), ("printing", False), ("paused", True)):
             with self.subTest(state=state):
                 self.s.status["print_stats"] = {"state": state}

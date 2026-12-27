@@ -32,6 +32,19 @@ class ErrorStoreRestartTests(unittest.TestCase):
         self.mr.request.side_effect = lambda path, *args, **kwargs: (
             {"gcode_store": rows} if path == "/server/gcode_store?count=30" else {})
 
+    def test_long_error_is_complete_from_the_stream_and_the_store(self):
+        text = "Stopped: the Y motor could not keep up.\nWhere: while moving.\n1. Look for plastic."
+        lines = ["// " + text.replace("\n", "\n// "), "!! " + text.partition("\n")[0]]
+        for line in lines:
+            self.s.stream_message({"method": "notify_gcode_response", "params": [line]})
+        self.assertEqual(self.faults(), [text])
+        self.s.events, self.s.notices = [], []
+        self.prepare_poll([
+            {"time": self.s.last_alert + 10 + index, "type": "response", "message": line}
+            for index, line in enumerate(lines)])
+        self.poll_once()
+        self.assertEqual(self.faults(), [text])
+
     def poll_once(self):
         with mock.patch("service.time.sleep", side_effect=StopIteration):
             with self.assertRaises(StopIteration):

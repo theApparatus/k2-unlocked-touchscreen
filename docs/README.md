@@ -185,9 +185,13 @@ Paths below are relative to the repository root:
 | `src/ui.c` | Shared controls, navigation, dialogs and fixture-only updates |
 | `src/views.c` | Screen layouts, keyboard and UI actions |
 | `src/printer_art.c` | Cached spool masks, unit selection inputs and colour updates |
+| `src/location.c` | "Show me where" pictures of a place in the printer |
+| `src/brush_picture.c` | Pictures for cleaning the nozzle by hand |
+| `src/parts.c`, `backend/parts.py` | Where named parts such as fans are, and what they are doing |
 | `src/mesh.c` | Shaded bed mesh, touch rotation, statistics and profile controls |
 | `src/view_inputs.c` | State dependencies for efficient live updates |
 | `src/json.c`, `src/screen.h` | JSON helpers, UI state and layout constants |
+| `src/color_names.def`, `src/color_names.c` | Plain color names shown beside swatches; display only |
 | `backend/static_resources.py` | Atomic, versioned core data and material catalogue files |
 | `backend/snapshot_codec.py` | Cached initial snapshots and changed-section updates |
 | `backend/service.py` | Moonraker integration, requests, operations and thumbnails |
@@ -265,12 +269,15 @@ sh developer-tools/preview.sh --list
 | Case | State or workflow |
 | --- | --- |
 | `idle` | Printer illustration and one CFS |
+| `similar-spools` | Four dark spools that need their color names, with one print color missing |
 | `printing` | Progress, holding temperatures and three print objects |
 | `heating` | Current-to-target temperature arrows |
 | `multi-cfs` | Four units and sixteen spools |
 | `cfs-loading`, `cfs-unloading`, `cfs-loading-home` | Shared spool activity and the Home colour-ring indicator |
 | `cfs-print-loading`, `cfs-print-unloading` | Driver-reported tool-change phases during printing |
 | `multi-cfs-loading`, `cfs-load-failed` | Unit navigation during loading and a failed load with no stale animation |
+| `cfs-unload-failed` | A failed unload that offers Release filament |
+| `cfs-release-held` | A release that needs the filament pulled out at the printhead |
 | `mesh`, `mesh-flat`, `mesh-empty`, `mesh-unloaded` | Rotatable sample mesh, flat surface, no data, and saved profiles with no active mesh |
 | `mesh-delete` | Inline saved-profile delete confirmation |
 | `mesh-empty-printing`, `mesh-empty-busy` | No saved or active mesh during a print or calibration |
@@ -289,11 +296,18 @@ sh developer-tools/preview.sh --list
 | `wifi-connected`, `wifi-failed` | Network result notices |
 | `homing`, `error` | Activity indicator and recoverable fault dialog |
 | `calibrating` | Calibration activity and blocked Home print selection |
+| `nozzle-brush` | Guided nozzle cleaning by hand, at the scrubbing step |
 | `refreshing-files` | Visible file list with background sidebar progress |
 | `printing-long`, `dark-preview` | Hours/minutes remaining and dark model visibility |
 | `printing-extreme`, `printing-status` | Long time/layer counts and two-line truncated status |
 | `wifi-scanning`, `wifi-connecting` | Centered network progress states |
 | `usb-ejected` | Physically present but unavailable drive |
+| `fault-place`, `fault-cutter`, `fault-chute`, `fault-homing`, `fault-bed` | Motor faults with a picture of where they happened |
+| `fault-unknown` | Motor fault at an unknown position, without a picture |
+| `parts-sensors`, `parts-sensors-pro` | Sensor places and readings |
+| `parts-fans`, `parts-fans-pro`, `parts-fan-failed` | Fan places and states for each model, and a stalled fan |
+| `fan-fault` | Printer stopped by a stalled fan, with its place |
+| `mesh-bump` | Mesh with one bump and its Show bump button |
 | `starting`, `shutdown` | Initial loading screen and blocking connection recovery |
 | `service-lost` | Separate local touchscreen-service reconnecting screen |
 
@@ -434,6 +448,30 @@ The preview supports four units; it does not establish multi-unit driver support
 Read heater limits and printer identity from the backend configuration. Material
 compatibility must be checked both in the selector and before starting a print.
 
+### Show me where
+
+`src/location.h` draws a place in the printer for any screen. Describe it as JSON:
+a `position`, a `zone` (`cutter` or `chute`) or only a `direction`, with the words
+to show in `where`. The header lists the fields. Use `location_picture()` to embed
+the picture, `location_button()` for a button that opens the full view, or the
+action `show_where:` followed by the JSON on any control.
+
+Limits and landmarks come from the printer's settings. Leave out what is not known:
+nothing is drawn for an empty place, and a direction alone gets an arrow without a
+position. Motor faults use `motor_control.last_fault` from the driver, and only with
+a message that contains its `where` line. The alert then shortens that
+line, because the picture and full view show the rest. Older drivers show the message
+alone.
+
+`backend/parts.py` lists named parts, in groups that are shown one at a time. Add a part with one entry.
+Parts on the print head get a close-up from their side, drawn by `src/print_head.c`. A part without a
+confirmed place says "Location not known yet" on the picture.
+Give it a spot only if its place is documented; without one it is listed as not
+confirmed and never marked. **Fans → Show me where** opens the page, and an error that
+names a stalled fan shows that fan. Tachometer readings are subscribed to only while
+the page is open. A fan counts as failed only when the driver's `fan_feedback` has
+confirmed the stall; a fan without a tachometer says that its speed is not measured.
+
 ### Filament activity
 
 The shared `filament_activity` snapshot field is either null or an object
@@ -449,6 +487,42 @@ also shows text on the affected tile and suppresses the duplicate sidebar status
 RFID reads retain the sidebar status. Resource policy blocks conflicting edits
 while navigation stays available. View signatures ignore unrelated CFS telemetry
 so animations do not restart on each wheel or status update.
+
+**Release filament** is for filament that Unload cannot return. It is not beside
+Unload, because the two are easy to confuse. The popup after a failed unload offers
+it, and **Filament stuck?** opens it from CFS preferences, or from Hardware when no
+CFS is fitted. Both appear only when `box_api` lists the `release` operation. The
+confirmation suggests Unload first unless an unload from this screen has failed
+since the backend started and no load or unload has succeeded after it. When the
+driver reports `cut_unfinished`, which also outlives a crash or restart during a print,
+Unload opens the same confirmation instead of cutting a second time. Release
+filament follows the same print and activity locks as Unload, and also works while
+the CFS is not ready. The driver's report of what the sensors read, and what to do
+next, opens as a popup when it finishes.
+
+If the printhead still holds the filament, the popup asks for it to be pulled out
+there. The CFS grips its own end, so it has to pull the rest back. For up to ten
+minutes while that popup is open, the backend watches the printhead sensor; once it
+has been clear for two seconds it submits `release` with `cfs_only`. **Pull the rest**
+does the same at once, and stays disabled until the sensor is clear. In that mode the
+driver refuses if the sensor sees filament, so nothing heats and the toolhead and
+extruder stay still. Closing the popup ends the watch; Unload then does the same job.
+
+### Clean nozzle by hand
+
+**Calibrate > Clean nozzle by hand** walks through Klipper's `NOZZLE_BRUSH`
+cycle, one step per screen: Start, Heating, Scrub now, Hands clear? and
+Finished. Klipper owns the stages, countdown and heater, so a lost touchscreen
+cannot leave the nozzle heating. The page opens by itself when the cycle is
+started elsewhere, and the sidebar leads back to it. Until it ends, controls
+that move or heat are disabled; the light still works.
+
+Scrub now plays a short loop of the brush; Heating and Hands clear? show still
+pictures. `src/brush_picture.c` draws them. The loop redraws only what changed,
+about 15 times a second, and pauses while the screen is off or covered.
+
+The button is hidden when Klipper has no `nozzle_brush` object, or in builds
+with the beta bed screw wizard, which use its place.
 
 ### File-list refresh lifecycle
 
@@ -608,7 +682,8 @@ scheduling, lock or socket waits; high CPU time suggests expensive computation.
 Stream reconnects and background refresh failures are logged separately.
 
 Touchscreen history stays in backend RAM: up to 200 Status entries and 50 Error
-entries, with independent limits and bounded pending notices. Confirmed Klipper
+entries, with independent limits and bounded pending notices. A bed soak adds one
+Status entry when it starts, not one for each step of its countdown. Confirmed Klipper
 restart completion clears Error entries and unread error notices while preserving
 Status history. A non-ready-to-ready transition, a requested restart with an
 observed disconnect/ready cycle, or a remote clock reset followed by ready
@@ -666,6 +741,17 @@ discovery and physical reconnect separately from injected status updates.
 
 See [K2 Unlocked integration](INTEGRATIONS.md) and the
 [action mapping guide](ACTION-MAPPING.md).
+
+### Color names
+
+Show a plain name beside a filament swatch, so color is not the only cue.
+`color_name()` returns the name of the nearest reference in
+`src/color_names.def`, or an empty string when the value is not a six-digit RGB
+code. Leave the name out in that case.
+
+Names are for display only. Saving, slot suggestions and automatic refill compare
+RGB values, so two spools can share a name without being refill matches. Do not
+store, send or compare names.
 
 ### Live spool colours in the printer illustration
 

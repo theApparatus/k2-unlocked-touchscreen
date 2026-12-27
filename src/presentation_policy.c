@@ -203,21 +203,12 @@ bool presentation_allows_command(const char *name, const char *argument) {
                                         "webui_set",
                                         "print_watch_set",
                                         "ssh_set"};
-    static const char *const motor[] = {"home",
-                                        "jog",
-                                        "position",
-                                        "motors",
-                                        "extrude",
-                                        "load",
-                                        "unload",
-                                        "rfid_refresh",
-                                        "calibrate",
-                                        "calibration_result",
-                                        "mesh_profile",
-                                        "screw_wizard",
-                                        "first_run_calibrate",
-                                        "start",
-                                        "resume"};
+    static const char *const motor[] = {
+        "home",         "jog",          "position",     "motors",
+        "extrude",      "load",         "unload",       "release",
+        "release_rest", "rfid_refresh", "calibrate",    "calibration_result",
+        "nozzle_brush", "mesh_profile", "screw_wizard", "first_run_calibrate",
+        "start",        "resume"};
     if (!app.service_link || presentation_policy()->surface == EXCEPTION)
         return false;
     if (!strcmp(name, "gcode_prompt_button"))

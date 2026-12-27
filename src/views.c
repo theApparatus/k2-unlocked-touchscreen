@@ -1,7 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
+#include "color_names.h"
 #include "screen.h"
 #include "presentation_policy.h"
 #include "status_screen.h"
+#include "location.h"
+#include "parts.h"
 #include "bed_screw_wizard.h"
 #include "../features/first_run/screens.h"
 #include "../features/cartographer-toggle/cartographer_toggle.h"
@@ -82,6 +85,21 @@ static void confirmed(const char *message, cJSON *r) {
     char *s = encode(r);
     ui_confirm(message, s);
     free(s);
+}
+static void release_confirmation(void) {
+    confirmed(B("status.k2_cfs.cut_unfinished")
+                  ? "The last cut didn't finish. Unload would cut again, and that can leave a "
+                    "loose piece.\n\n"
+                    "Release filament backs the filament out without cutting. "
+                    "You may need to pull out the rest by hand."
+              : B("unload_failed")
+                  ? "Use this if Unload fails.\n\n"
+                    "The nozzle heats up, then the extruder and the CFS back the filament out. "
+                    "You may need to pull out the rest by hand."
+                  : "Use Release filament only if Unload fails. "
+                    "You may need to pull the filament out by hand.\n\n"
+                    "Has Unload failed already? Then choose Release filament.",
+              request("release"));
 }
 static void image(lv_obj_t *parent, const char *path, int x, int y) {
     if (!path || !*path)
@@ -292,6 +310,13 @@ static void home_unit(char *unit, size_t size) {
         }
     }
 }
+/* Black or white, whichever contrasts more with the background. */
+static lv_color_t readable_on(lv_color_t background) {
+    lv_color32_t rgb = {.full = lv_color_to32(background)};
+    double luminance = .2126 * pow(rgb.ch.red / 255., 2.2) + .7152 * pow(rgb.ch.green / 255., 2.2) +
+                       .0722 * pow(rgb.ch.blue / 255., 2.2);
+    return luminance > .179 ? lv_color_black() : lv_color_white();
+}
 static void home_cfs(int top, int height) {
     bool ready = !*ui_control_reason("home_filament_strip");
     lv_obj_t *tile = button(app.content, "", HOME_SIDE_X, top, HOME_SIDE_W, height,
@@ -337,23 +362,29 @@ static void home_cfs(int top, int height) {
         if (drawn >= 4)
             continue;
         int index = drawn++;
-        int x = 62 + index * 28, y = (height - 22) / 2;
+        int x = 56 + index * 32, y = (height - 28) / 2;
         bool present = jbool(record, "loaded", false);
-        lv_obj_t *dot = box(tile, x, y, 22, 22, false);
+        lv_obj_t *dot = box(tile, x, y, 28, 28, false);
         app.cfs_dots[index] = dot;
         snprintf(app.cfs_dot_slots[index], sizeof(app.cfs_dot_slots[index]), "%s", slot);
         lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_color(dot, colour(ready ? jstr(record, "color", "828b98") : "596371"),
-                                  0);
+        lv_color_t tint = colour(ready ? jstr(record, "color", "828b98") : "596371");
+        lv_obj_set_style_bg_color(dot, tint, 0);
         lv_obj_set_style_bg_opa(dot, present ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_color(dot,
                                       colour(ready && feeding_slot(slot) ? "f0f3f7" : "596371"), 0);
         lv_obj_set_style_border_width(dot, ready && feeding_slot(slot) ? 3 : 1, 0);
+        char letter[2] = {slot[strlen(slot) - 1], 0};
+        lv_obj_t *label = text(dot, letter, 0, 0, 20, &font_ui_16, true);
+        centered(label);
+        lv_obj_align(label, LV_ALIGN_CENTER, 0, -1);
+        if (present)
+            lv_obj_set_style_text_color(label, readable_on(tint), 0);
         if (ready && filament_slot_busy(slot))
-            filament_spinner(tile, x - 3, y - 3, 28);
+            filament_spinner(tile, x - 3, y - 3, 34);
         else if (ready && feeding_slot(slot))
-            icon(tile, "nozzle", x + 3, y + 24, 16, colour("f0f3f7"));
+            icon(tile, "nozzle", x + 6, y + 31, 16, colour("f0f3f7"));
     }
     if (!total)
         text(tile, "No slots", 62, (height - 20) / 2, 116, &font_ui_18, true);
@@ -504,6 +535,7 @@ void view_home(void) {
     lv_obj_align(lv_obj_get_child(fans, -1), LV_ALIGN_CENTER, 0, 0);
 }
 void views_refresh(void) {
+    nozzle_brush_refresh();
     browser_window_refresh();
     printer_spools_refresh();
     for (int i = 0; i < 4; i++) {
@@ -512,8 +544,12 @@ void views_refresh(void) {
         cJSON *slot = slot_record(app.cfs_dot_slots[i]);
         lv_color_t tint = !*ui_control_reason("home_filament_strip") ? printer_spool_colour(slot)
                                                                      : colour("596371");
-        if (lv_obj_get_style_bg_color(app.cfs_dots[i], 0).full != tint.full)
+        if (lv_obj_get_style_bg_color(app.cfs_dots[i], 0).full != tint.full) {
             lv_obj_set_style_bg_color(app.cfs_dots[i], tint, 0);
+            if (jbool(slot, "loaded", false))
+                lv_obj_set_style_text_color(lv_obj_get_child(app.cfs_dots[i], 0), readable_on(tint),
+                                            0);
+        }
     }
     char value[180];
     if (app.extrusion_temp) {
@@ -814,11 +850,12 @@ static void fans_view(void) {
     const char *objects[] = {"fan", "fan_generic auxiliary_fan", "fan_generic exhaust_fan"};
     const char *ids[] = {"part", "side", "exhaust"};
     int rowno = 0;
+    bool places = cJSON_GetArraySize(J("parts")) > 0;
     for (int i = 0; i < 3; i++) {
         cJSON *settings = J("settings");
         if (!cJSON_GetObjectItemCaseSensitive(settings, objects[i]))
             continue;
-        int y = 116 + rowno++ * 124;
+        int y = 116 + rowno++ * (places ? 96 : 124);
         text(app.content, labels[i], 0, y, 480, &font_ui_18, false);
         char path[150], value[30];
         snprintf(path, sizeof(path), "status.%s.speed", objects[i]);
@@ -857,6 +894,8 @@ static void fans_view(void) {
         control->output = output;
         lv_obj_add_event_cb(slider, slider_event, LV_EVENT_ALL, control);
     }
+    if (places)
+        button_fixed(app.content, "Show me where", 0, 402, 296, 64, "parts:fans", false);
 }
 static bool slot_locked_for_print(const char *slot) {
     if (!app.printing && !app.paused)
@@ -1008,7 +1047,7 @@ static void reel_slot_label(lv_obj_t *reel, const char *slot, int size) {
 }
 
 static void filament_material_label(lv_obj_t *parent, const char *material, int x, int y, int width,
-                                    bool identified, const lv_font_t *font) {
+                                    bool identified, const lv_font_t *font, bool secondary) {
     const int badge = identified ? 20 : 0;
     int room = width - badge - 12;
     if (room <= 0)
@@ -1023,8 +1062,9 @@ static void filament_material_label(lv_obj_t *parent, const char *material, int 
     if (identified)
         icon(parent, "rfid-identified", label_x, y + (font->line_height - 16) / 2 + 1, 16,
              colour("f0f3f7"));
-    lv_obj_t *label = text(parent, material, label_x + badge, y, label_width, font, false);
+    lv_obj_t *label = text(parent, material, label_x + badge, y, label_width, font, secondary);
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(label, font->line_height);
 }
 
 static void filament_view(void) {
@@ -1050,13 +1090,19 @@ static void filament_view(void) {
         bool identified = jbool(record, "rfid_identified", false);
         int material_width =
             lv_txt_get_width(kind, strlen(kind), &font_ui_22, 0, LV_TEXT_FLAG_NONE);
-        int details = LV_MIN(material_width + (identified ? 20 : 0) + 12, 250);
+        const char *name = *kind ? color_name(jstr(record, "color", "")) : "";
+        int name_width = lv_txt_get_width(name, strlen(name), &font_ui_22, 0, LV_TEXT_FLAG_NONE);
+        int details = LV_MIN(LV_MAX(material_width + (identified ? 20 : 0), name_width) + 12, 250);
         int group_width = 62 + (*kind ? 28 + details : 0);
         int start = (lv_obj_get_width(tile) - group_width) / 2;
         filament_reel(tile, start, 92, 62, jstr(record, "color", "828b98"), record, "E");
-        if (*kind)
+        if (*name) {
+            centered(text(tile, name, start + 90, 96, details, &font_ui_22, false));
+            filament_material_label(tile, kind, start + 90, 126, details, identified, &font_ui_18,
+                                    true);
+        } else if (*kind)
             filament_material_label(tile, kind, start + 90, 92 + (62 - font_ui_22.line_height) / 2,
-                                    details, identified, &font_ui_22);
+                                    details, identified, &font_ui_22, false);
         icon(tile, read_only ? "chevron-right" : "pencil", 673 - 24 - 20, 247 - 24 - 20, 24,
              colour("a4aebb"));
         if (filament_slot_busy("E")) {
@@ -1177,7 +1223,9 @@ static void filament_view(void) {
         snprintf(action, sizeof(action), "slot:%s", slot);
         lv_obj_t *tile = button(app.content, "", x, tile_top, tile_width, tile_height, action,
                                 !strcmp(slot, app.selected_slot));
-        int content_y = top - tile_top + (328 - top - 166) / 2;
+        /* One CFS leaves room for larger text below the reel. */
+        bool roomy = boxes <= 1;
+        int content_y = top - tile_top + (roomy ? 40 : 33);
         char display_slot[64];
         bool rfid_supported = !external && B("status.k2_cfs.rfid_supported");
         snprintf(display_slot, sizeof(display_slot), "%.63s",
@@ -1203,8 +1251,8 @@ static void filament_view(void) {
         bool show_reel = present || jbool(r, "rfid_reading", false) || (busy && !scanning);
         const char *hex = show_reel ? (*color_hex ? color_hex : "828b98") : NULL;
         const int spool_size = 70;
-        lv_obj_t *spool = filament_reel(tile, (tile_width - spool_size) / 2, content_y + 33,
-                                        spool_size, hex, r, slot);
+        lv_obj_t *spool =
+            filament_reel(tile, (tile_width - spool_size) / 2, content_y, spool_size, hex, r, slot);
         if (!external)
             reel_slot_label(spool, display_slot, spool_size);
         const char *kind = present ? jstr(r, "type", "") : "";
@@ -1212,15 +1260,29 @@ static void filament_view(void) {
                                : external || initializing ? ""
                                : present                  ? "Unknown"
                                                           : "Empty";
+        const char *name = present && *kind ? color_name(color_hex) : "";
+        int text_y = content_y + (roomy ? 82 : 72);
+        if (*name)
+            centered(text(tile, name, 2, text_y, tile_width - 4, roomy ? &font_ui_18 : &font_ui_16,
+                          false));
         if (*material)
-            filament_material_label(tile, material, 0, content_y + 109, tile_width, identified,
-                                    &font_ui_16);
+            filament_material_label(tile, material, 0,
+                                    text_y + (!*name  ? 0
+                                              : roomy ? 25
+                                                      : 18),
+                                    tile_width, identified, *name ? &font_ui_14 : &font_ui_16,
+                                    *name);
+        int state_y = content_y + (roomy ? 134 : 109);
         if (busy) {
             if (!scanning)
-                centered(text(tile, filament_activity_label(), 2, content_y + 140, tile_width - 4,
+                centered(text(tile, filament_activity_label(), 2, state_y, tile_width - 4,
                               &font_ui_14, false));
-        } else if (feeding_slot(slot))
-            icon(tile, "nozzle", (tile_width - 24) / 2, content_y + 134, 24, colour("f0f3f7"));
+        } else if (feeding_slot(slot)) {
+            int size = roomy ? 24 : 16;
+            icon(tile, "nozzle", (tile_width - size) / 2, state_y, size, colour("f0f3f7"));
+            if (roomy)
+                centered(text(tile, "In use", 2, state_y + 28, tile_width - 4, &font_ui_14, false));
+        }
     }
 
     if (initializing)
@@ -1307,13 +1369,14 @@ static void edit_view(void) {
     snprintf(temperature, sizeof(temperature), "%.0f°C", jnum(details, "nozzle_temp", 0));
     const char *name = jstr(details, "name", "");
     const char *color = jstr(details, "color", "");
-    const char *values[] = {*name ? name : "Choose material", "Choose colour", temperature};
+    const char *values[] = {*name ? name : "Choose material", "Choose color", temperature};
     for (int i = 0; i < 3; i++) {
         lv_obj_t *field =
             read_only ? box(app.content, 37, 104 + i * 90, 600, 76, false)
                       : button(app.content, "", 37, 104 + i * 90, 600, 76, actions[i], false);
         text(field, labels[i], 20, 26, 210, &font_ui_18, true);
         if (i == 1 && *color) {
+            right(text(field, color_name(color), 230, 25, 262, &font_ui_20, false));
             lv_obj_t *swatch = box(field, 506, 19, 36, 36, false);
             lv_obj_clear_flag(swatch, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_set_style_radius(swatch, 18, 0);
@@ -1366,6 +1429,16 @@ static void materials_view(void) {
         text(list, "No matching materials", 20, 50, 600, &font_ui_20, true);
     footer(NULL, NULL, "Back", "route:edit");
 }
+static void colour_swatch(lv_obj_t *parent, int x, int y, const char *hex, int size);
+/* A light disc keeps the mark readable on every color. */
+void color_check(lv_obj_t *parent, int x, int y) {
+    lv_obj_t *mark = box(parent, x, y, 26, 26, false);
+    lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_radius(mark, 13, 0);
+    lv_obj_set_style_bg_color(mark, colour("f0f3f7"), 0);
+    lv_obj_set_style_border_color(mark, colour("07090c"), 0);
+    icon(mark, "check", 4, 4, 16, colour("07090c"));
+}
 static void colors_view(void) {
     // The displayed RGB is also the exact refill match key.
     static const char *const colors[] = {
@@ -1380,15 +1453,34 @@ static void colors_view(void) {
         snprintf(action, sizeof(action), "color:%s", colors[i]);
         lv_obj_t *b =
             button(app.content, "", 5 + (i % 6) * 113, 86 + (i / 6) * 101, 100, 88, action, false);
-        lv_obj_set_style_bg_color(b, colour(colors[i]), 0);
+        /* The square lower edge of the caption covers the sample's rounded one. */
+        lv_obj_t *sample = box(b, 0, 0, 98, 72, false);
+        lv_obj_clear_flag(sample, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(sample, 11, 0);
+        lv_obj_set_style_border_width(sample, 0, 0);
+        lv_obj_set_style_bg_color(sample, colour(colors[i]), 0);
+        lv_obj_t *caption = box(b, 0, 58, 98, 16, false);
+        lv_obj_clear_flag(caption, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(caption, 0, 0);
+        lv_obj_set_style_border_width(caption, 0, 0);
+        centered(text(b, color_name(colors[i]), 0, 62, 98, &font_ui_16, false));
         if (!strcasecmp(hex, colors[i])) {
             lv_obj_set_style_outline_color(b, app.accent, 0);
             lv_obj_set_style_outline_width(b, 3, 0);
             lv_obj_set_style_outline_pad(b, 2, 0);
+            color_check(b, 66, 6);
         }
     }
-    text(app.content, "Hex colour", 5, 421, 117, &font_ui_20, false);
-    button_fixed(app.content, *hex ? hex : "Enter hex", 127, 402, 226, 64, "color_hex", false);
+    const char *name = color_name(hex);
+    lv_obj_t *custom = button_fixed(app.content, "", 5, 402, 348, 64, "color_hex", false);
+    if (*name) {
+        colour_swatch(custom, 16, 13, hex, 36);
+        text(custom, name, 66, 8, 170, &font_ui_20, false);
+        text(custom, hex, 66, 35, 170, &font_ui_15, true);
+        right(text(custom, "Custom", 226, 22, 84, &font_ui_17, false));
+    } else
+        text(custom, "Hex color", 16, 21, 280, &font_ui_20, false);
+    icon(custom, "pencil", 319, 23, 16, colour("a4aebb"));
     footer(NULL, NULL, "Done", "route:edit");
 }
 static void page_progress(const char *title, const char *detail);
@@ -1475,6 +1567,10 @@ static void calibration_view(void) {
                action, false);
         visible++;
     }
+    /* The beta bed screw button takes the only free place. */
+    if (has("status.nozzle_brush.stage") && !bed_screw_wizard_enabled())
+        button(app.content, "Clean nozzle by hand", (visible % 2) * 342, 100 + (visible / 2) * 92,
+               330, 84, "brush:open", false);
 }
 static lv_obj_t *list_action(lv_obj_t *list, const char *name, int x, int y, const char *action) {
     char label[64];
@@ -1941,6 +2037,23 @@ static cJSON *mapping_filament(void) {
     }
     return NULL;
 }
+static const char *file_color(cJSON *filament) {
+    return jstr(filament, "colour", jstr(filament, "color", ""));
+}
+/* The color name leads, with the material below it. Without a name the material
+ * takes the first line, so a missing color never leaves a gap. */
+static void mapping_filament_text(lv_obj_t *parent, const char *hex, const char *type, int width) {
+    const char *name = color_name(hex);
+    lv_obj_t *first =
+        text(parent, *name ? name : type, 66, *name ? 35 : 44, width, &font_ui_20, false);
+    lv_label_set_long_mode(first, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(first, 26);
+    if (!*name)
+        return;
+    lv_obj_t *second = text(parent, type, 66, 62, width, &font_ui_15, true);
+    lv_label_set_long_mode(second, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(second, font_ui_15.line_height);
+}
 static bool mapping_ready(void) {
     cJSON *filament;
     cJSON_ArrayForEach(filament, J("metadata.filaments")) {
@@ -1975,6 +2088,10 @@ static void mapping_view(void) {
         cJSON *record = slot_record(target);
         bool known = known_slot(record);
         bool mismatch = known && !compatible_material(filament, record);
+        ColorMatch match = known && !mismatch
+                               ? color_compare(file_color(filament), jstr(record, "color", ""))
+                               : COLOR_UNKNOWN;
+        bool different = match == COLOR_DIFFERENT;
         lv_obj_t *card = box(list, 0, y, 674, 112, false);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_bg_opa(card, 0, 0);
@@ -1982,33 +2099,40 @@ static void mapping_view(void) {
         lv_obj_t *required = box(card, 0, 6, 286, 96, false);
         lv_obj_clear_flag(required, LV_OBJ_FLAG_CLICKABLE);
         text(required, caption, 16, 6, 258, &font_ui_16, true);
-        colour_swatch(required, 16, 42, jstr(filament, "colour", jstr(filament, "color", "828b98")),
-                      32);
-        lv_obj_t *required_type = text(required, jstr(filament, "type", "Not specified"), 60, 44,
-                                       214, &font_ui_20, false);
-        lv_label_set_long_mode(required_type, LV_LABEL_LONG_DOT);
-        lv_obj_set_height(required_type, 26);
-        icon(card, "arrow-right", 300, 52, 24, colour("a4aebb"));
+        const char *wanted = file_color(filament);
+        colour_swatch(required, 16, 40, *wanted ? wanted : "828b98", 36);
+        mapping_filament_text(required, wanted, jstr(filament, "type", "Not specified"), 208);
+        icon(card,
+             mismatch || different  ? "warning"
+             : match == COLOR_MATCH ? "check"
+                                    : "arrow-right",
+             305, 42, 24,
+             colour(mismatch               ? "e35d6a"
+                    : different            ? "e6a75e"
+                    : match == COLOR_MATCH ? "f0f3f7"
+                                           : "a4aebb"));
         lv_obj_t *pick = button_fixed(card, "", 348, 6, 320, 96, action, false);
         if (known) {
             char source[80];
             source_label(source, sizeof(source), target);
-            colour_swatch(pick, 16, 42, jstr(record, "color", "828b98"), 32);
-            lv_obj_t *selected_type = text(pick, jstr(record, "type", "Unknown material"), 60, 44,
-                                           208, &font_ui_20, false);
-            lv_label_set_long_mode(selected_type, LV_LABEL_LONG_DOT);
-            lv_obj_set_height(selected_type, 26);
-            text(pick, source, 16, 6, 252, &font_ui_16, true);
-            if (mismatch) {
-                lv_obj_set_style_border_color(pick, colour("e35d6a"), 0);
-                lv_obj_t *warning =
-                    text(pick, "Material mismatch", 60, 74, 230, &font_ui_12, false);
-                lv_obj_set_style_text_color(warning, colour("e35d6a"), 0);
+            colour_swatch(pick, 16, 40, jstr(record, "color", "828b98"), 36);
+            mapping_filament_text(pick, jstr(record, "color", ""),
+                                  jstr(record, "type", "Unknown material"), 208);
+            text(pick, source, 16, 6, 146, &font_ui_16, true);
+            /* A color mismatch only informs; a material mismatch still blocks the print. */
+            if (mismatch || different) {
+                lv_color_t tint = colour(mismatch ? "e35d6a" : "e6a75e");
+                lv_obj_set_style_border_color(pick, tint, 0);
+                lv_obj_set_style_border_width(pick, 2, 0);
+                lv_obj_t *warning = text(pick, mismatch ? "Material mismatch" : "Different color",
+                                         164, 6, 142, &font_ui_16, false);
+                right(warning);
+                lv_obj_set_style_text_color(warning, tint, 0);
             }
         } else {
             text(pick, "Printer filament", 16, 6, 252, &font_ui_16, true);
-            colour_swatch(pick, 16, 42, "343e4b", 32);
-            text(pick, "Select filament", 60, 44, 208, &font_ui_20, true);
+            colour_swatch(pick, 16, 40, "343e4b", 36);
+            text(pick, "Select filament", 66, 44, 208, &font_ui_20, true);
         }
         if (filament_slot_busy(target))
             filament_spinner(pick, 282, 46, 24);
@@ -2022,8 +2146,28 @@ static void mapping_view(void) {
     button_fixed(app.content, "Start print", 348, 402, 320, 64,
                  mapping_ready() ? "start_print" : NULL, true);
 }
+/* True only when every usable spool is clearly another color. */
+static bool mapping_color_missing(cJSON *filament) {
+    bool any = false;
+    cJSON *record;
+    cJSON_ArrayForEach(record, J("slots")) {
+        if (!known_slot(record) || !compatible_material(filament, record) ||
+            (!strcmp(jstr(record, "slot", ""), "E") &&
+             cJSON_GetArraySize(J("metadata.filaments")) > 1))
+            continue;
+        if (color_compare(file_color(filament), jstr(record, "color", "")) != COLOR_DIFFERENT)
+            return false;
+        any = true;
+    }
+    return any;
+}
 static void mapping_pick(void) {
     cJSON *filament = mapping_filament();
+    if (mapping_color_missing(filament)) {
+        icon(app.content, "warning", 64, 60, 24, colour("e6a75e"));
+        text(app.content, "No loaded spool is close to this color", 94, 63, 560, &font_ui_16,
+             false);
+    }
     lv_obj_t *list = scroll_area(88, 368);
     int y = 0;
     cJSON *record;
@@ -2040,13 +2184,19 @@ static void mapping_pick(void) {
         bool selected = compatible && !strcmp(jstr(app.mapping, app.mapping_tool, ""), slot);
         lv_obj_t *item = button_fixed(list, "", 0, y, 673, 88, action, selected);
         colour_swatch(item, 16, 24, jstr(record, "color", "828b98"), 40);
-        text(item, jstr(record, "type", "Unknown material"), 76, 17, 450, &font_ui_20, false);
+        const char *type = jstr(record, "type", "Unknown material");
+        const char *name = color_name(jstr(record, "color", ""));
+        text(item, *name ? name : type, 76, 17, 450, &font_ui_20, false);
         if (filament_slot_busy(slot)) {
             size_t length = strlen(source);
             snprintf(source + length, sizeof(source) - length, " · %s", filament_activity_label());
             filament_spinner(item, 622, 28, 28);
         }
-        text(item, source, 76, 54, 450, &font_ui_14, true);
+        char detail[160];
+        snprintf(detail, sizeof(detail), "%s%s%s", *name ? type : "", *name ? " · " : "", source);
+        lv_obj_t *label = text(item, detail, 76, 50, 530, &font_ui_15, true);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(label, font_ui_15.line_height);
         if (!compatible) {
             lv_obj_add_state(item, LV_STATE_DISABLED);
             lv_obj_set_style_opa(item, 160, 0);
@@ -2109,6 +2259,7 @@ static void choices(int y, const char *title, const char *key, const int *values
             cJSON_AddStringToObject(r, "value", labels[i]);
         actions[i] = encode(r);
         options[i] = (SettingsChoice){.label = values ? labels[i] : NULL,
+                                      .name = values ? NULL : color_name(labels[i]),
                                       .color = values ? lv_color_black() : colour(labels[i]),
                                       .action = actions[i],
                                       .selected = values ? values[i] == current
@@ -2165,6 +2316,10 @@ static void hardware_view(void) {
     if (fitted()) {
         setting_submenu(top, "CFS preferences", "route:refill", NULL, NULL);
         top += SETTINGS_ROW_PITCH;
+    } else if (B("status.k2_cfs.release_supported")) {
+        /* Without a CFS there is no CFS preferences page to hold this. */
+        setting_submenu(top, "Filament stuck? Use this if Unload fails", "release", NULL, NULL);
+        top += SETTINGS_ROW_PITCH;
     }
     if (hardware_preview_mode()) {
         hardware_preview_view(top);
@@ -2202,6 +2357,10 @@ static void cfs_preference_switch(int y, const char *key, const char *label, boo
 }
 
 static void refill_view(void) {
+    /* Beside the title: the settings below can fill the page, and this is not one of them. */
+    if (B("status.k2_cfs.release_supported"))
+        button(app.content, "Filament stuck?\nUse this if Unload fails", 414, 12, 260, 60,
+               "release", false);
     if (!fitted()) {
         center_message("No CFS installed", "CFS preferences require a connected CFS.", NULL, NULL);
         return;
@@ -2244,9 +2403,13 @@ static int refill_group(lv_obj_t *list, int y, const cJSON *group) {
     lv_obj_set_style_radius(swatch, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(swatch, colour(jstr(record, "color", "828b98")), 0);
     lv_obj_set_style_border_color(swatch, colour("A4AEBB"), 0);
-    lv_obj_t *material = text(card, jstr(record, "type", "Unknown"), 0, 0, 134, &font_ui_24, false);
+    const char *name = color_name(jstr(record, "color", ""));
+    lv_obj_t *material = text(card, jstr(record, "type", "Unknown"), 0, 0, 134,
+                              *name ? &font_ui_18 : &font_ui_24, *name);
     lv_label_set_long_mode(material, LV_LABEL_LONG_DOT);
-    lv_obj_align(material, LV_ALIGN_LEFT_MID, 82, 0);
+    lv_obj_align(material, LV_ALIGN_LEFT_MID, 82, *name ? 14 : 0);
+    if (*name)
+        lv_obj_align(text(card, name, 0, 0, 148, &font_ui_22, false), LV_ALIGN_LEFT_MID, 82, -13);
     lv_obj_t *sequence = text(card, line, 0, 0, 410, &font_ui_30, false);
     lv_obj_align(sequence, LV_ALIGN_LEFT_MID, 234, 0);
     return height + SETTINGS_CARD_GAP;
@@ -2262,7 +2425,7 @@ static void refill_sequence(void) {
         centered(text(list, "No matching spools", 35, 108, 604, &font_ui_30, false));
         centered(text(list,
                       "For automatic refill, load at least two spools\n"
-                      "with the same material and colour.",
+                      "with the same material and color.",
                       35, 165, 604, &font_ui_24, true));
     }
 }
@@ -3327,15 +3490,21 @@ void views_render(void) {
 #endif
     else if (!strcmp(p, "mesh"))
         title = "Bed mesh";
+    else if (!strcmp(p, "parts"))
+        title = "Printer parts";
+    else if (!strcmp(p, "nozzle_brush"))
+        title = "Clean nozzle by hand";
     else if (!strcmp(p, "files"))
         title = "Files";
     else if (!strcmp(p, "file"))
         title = "Print file";
     else if (!strcmp(p, "mapping_pick")) {
         static char mapping_title[128];
-        const char *type = jstr(mapping_filament(), "type", "");
-        snprintf(mapping_title, sizeof(mapping_title),
-                 *type ? "Select filament: %s" : "Select filament", type);
+        cJSON *filament = mapping_filament();
+        const char *type = jstr(filament, "type", "");
+        const char *name = color_name(file_color(filament));
+        snprintf(mapping_title, sizeof(mapping_title), "Select filament%s%s%s%s",
+                 *name || *type ? ": " : "", name, *name && *type ? " " : "", type);
         title = mapping_title;
     } else if (!strncmp(p, "mapping", 7))
         title = "Select filaments";
@@ -3344,7 +3513,7 @@ void views_render(void) {
     else if (!strcmp(p, "materials"))
         title = "Choose material";
     else if (!strcmp(p, "colors"))
-        title = "Choose colour";
+        title = "Choose color";
     else if (!strcmp(p, "refill"))
         title = "CFS preferences";
     else if (!strcmp(p, "refill_sequence"))
@@ -3412,7 +3581,7 @@ void views_render(void) {
     if (strcmp(p, "objects") && strcmp(p, "file") && strcmp(p, "mapping") &&
         strcmp(p, "bed_screw") && strcmp(p, "first_run") && strcmp(p, "bed_debris") &&
         strcmp(p, "failed_print") && strcmp(p, "no_extrusion") && strcmp(p, "history") &&
-        strcmp(p, "errors"))
+        strcmp(p, "errors") && strcmp(p, "nozzle_brush"))
         ui_header(title);
     if (!strcmp(p, "bed_debris"))
         bed_debris_view();
@@ -3426,10 +3595,14 @@ void views_render(void) {
         move_view();
     else if (!strcmp(p, "mesh"))
         mesh_view();
+    else if (!strcmp(p, "nozzle_brush"))
+        nozzle_brush_view();
     else if (!strcmp(p, "heat"))
         heat_view();
     else if (!strcmp(p, "fans"))
         fans_view();
+    else if (!strcmp(p, "parts"))
+        parts_view();
     else if (!strcmp(p, "filament"))
         filament_view();
     else if (!strcmp(p, "edit"))
@@ -3651,7 +3824,7 @@ static void keyboard_draw(void) {
     keyboard_key("Cancel", "close", 16, 412, 378, 56, false);
     keyboard_key(!strcmp(app.keyboard_kind, "wifi")        ? "Connect"
                  : !strncmp(app.keyboard_kind, "mesh_", 5) ? "Save"
-                                                           : "Set colour",
+                                                           : "Set color",
                  "key_done", 406, 412, 378, 56, true);
 }
 void ui_keyboard(const char *title, const char *kind, const char *value) {
@@ -3762,6 +3935,11 @@ bool views_control_key(const char *action, char *key, size_t size) {
         snprintf(key, size, "%s", !strcmp(a + 8, "firmware") ? "firmware_restart" : "restart");
         return true;
     }
+    if (!strncmp(a, "brush:", 6)) {
+        bool start = !strcmp(a, "brush:open") || !strcmp(a, "brush:START");
+        snprintf(key, size, "%s", start ? "nozzle_brush" : "nozzle_brush_control");
+        return true;
+    }
     if (!strcmp(a, "calibrate:setup")) {
         snprintf(key, size, "first_run_restart");
         return true;
@@ -3770,10 +3948,14 @@ bool views_control_key(const char *action, char *key, size_t size) {
         snprintf(key, size, "%s", !strcmp(a, "screw:open") ? "screw_wizard" : "save_config");
         return true;
     }
-    const char *pairs[][2] = {
-        {"jog:", "jog"},         {"position:", "position"},   {"rfid_refresh:", "rfid_refresh"},
-        {"extrude:", "extrude"}, {"calibrate:", "calibrate"}, {"tune:", "tune"},
-        {"tune_input:", "tune"}};
+    const char *pairs[][2] = {{"jog:", "jog"},
+                              {"position:", "position"},
+                              {"rfid_refresh:", "rfid_refresh"},
+                              {"notice_release:", "release"},
+                              {"extrude:", "extrude"},
+                              {"calibrate:", "calibrate"},
+                              {"tune:", "tune"},
+                              {"tune_input:", "tune"}};
     for (unsigned i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++)
         if (!strncmp(a, pairs[i][0], strlen(pairs[i][0]))) {
             snprintf(key, size, "%s", pairs[i][1]);
@@ -3785,6 +3967,8 @@ bool views_control_key(const char *action, char *key, size_t size) {
                               {"usb_format", "usb_format"},
                               {"load", "load"},
                               {"unload", "unload"},
+                              {"release", "release"},
+                              {"release_rest", "release_rest"},
                               {"edit_slot", "slot_save"},
                               {"reset_spool", "slot_clear"},
                               {"save_slot", "slot_save"},
@@ -3860,6 +4044,8 @@ static void bridge_feature_toggle(bool cloud) {
 }
 
 void views_action(const char *a) {
+    if (location_action(a) || parts_action(a) || nozzle_brush_action(a))
+        return;
     if (!strcmp(a, "failed_print_continue") || !strcmp(a, "failed_print_cancel")) {
         cJSON *prompt = J("gcode_prompt");
         int index = failed_print_button(
@@ -4159,7 +4345,7 @@ void views_action(const char *a) {
         app.edit_dirty = true;
         ui_route("edit", false);
     } else if (!strcmp(a, "color_hex"))
-        ui_keyboard("Hex colour", "color", jstr(app.draft, "color", ""));
+        ui_keyboard("Hex color", "color", jstr(app.draft, "color", ""));
     else if (!strcmp(a, "draft_temperature")) {
         cJSON *settings = J("settings.extruder");
         double min = fmax(0, jnum(settings, "min_extrude_temp", 0)),
@@ -4197,7 +4383,16 @@ void views_action(const char *a) {
     } else if (!strcmp(a, "home_fans")) {
         ui_route("fans", false);
     } else if (!strcmp(a, "unload")) {
-        simple("unload");
+        close_modal(); /* The release confirmation offers Unload too. */
+        if (B("status.k2_cfs.cut_unfinished") && B("status.k2_cfs.release_supported"))
+            release_confirmation();
+        else
+            simple("unload");
+    } else if (!strcmp(a, "release_rest")) {
+        /* The backend withdraws the message once this is under way. */
+        simple("release_rest");
+    } else if (!strcmp(a, "release")) {
+        release_confirmation();
     } else if (!strcmp(a, "cancel_print"))
         confirmed("Stop this print? It cannot be resumed afterward.", request("cancel"));
     else if (!strncmp(a, "tune:", 5)) {
@@ -4386,12 +4581,12 @@ void views_action(const char *a) {
                 hex++;
             char *end = NULL;
             if (strlen(hex) != 6) {
-                ui_notice("Invalid colour", "Use six hexadecimal digits.");
+                ui_notice("Invalid color", "Use six hexadecimal digits.");
                 return;
             }
             strtoul(hex, &end, 16);
             if (*end) {
-                ui_notice("Invalid colour", "Use six hexadecimal digits.");
+                ui_notice("Invalid color", "Use six hexadecimal digits.");
                 return;
             }
             cJSON_DeleteItemFromObject(app.draft, "color");
@@ -4464,6 +4659,12 @@ void views_action(const char *a) {
         ui_send(r);
         close_modal();
 
+    } else if (!strncmp(a, "notice_release:", 15)) {
+        cJSON *r = request("ack");
+        cJSON_AddNumberToObject(r, "id", strtod(a + 15, NULL));
+        ui_send(r);
+        close_modal();
+        release_confirmation();
     } else if (!strcmp(a, "error_ack")) {
         snprintf(app.last_fault, sizeof(app.last_fault), "%s", S("error"));
         close_modal();
@@ -4554,7 +4755,17 @@ void views_overlay(void) {
                        *detail = jstr(notice, "detail", "");
             modal_frame(title, 120, 60, 560, 360, true);
             app.notice_id = id;
-            modal_message(detail);
+            bool release =
+                !strcmp(title, "Unloading filament failed") && B("status.k2_cfs.release_supported");
+            if (release) {
+                char message[900];
+                snprintf(message, sizeof(message),
+                         "%s\n\nRelease filament backs the filament out, so you can pull the rest "
+                         "out by hand.",
+                         detail);
+                modal_message(message);
+            } else
+                modal_message(detail);
             char action[180];
             if (*slot) {
                 cJSON *payload = cJSON_CreateObject();
@@ -4565,6 +4776,17 @@ void views_overlay(void) {
                 free(encoded);
             } else
                 snprintf(action, sizeof(action), "notice_ack:%llu", (unsigned long long)id);
+            if (jbool(notice, "release_rest", false)) {
+                button(app.body, "Close", 24, 282, 230, 60, action, false);
+                button(app.body, "Pull the rest", 306, 282, 230, 60, "release_rest", true);
+                return;
+            }
+            if (release) {
+                button(app.body, "OK", 24, 282, 230, 60, action, false);
+                snprintf(action, sizeof(action), "notice_release:%llu", (unsigned long long)id);
+                button(app.body, "Release filament", 306, 282, 230, 60, action, true);
+                return;
+            }
             button(app.body, *slot ? "Add details" : "OK", 160, 282, 240, 60, action, true);
             return;
         }

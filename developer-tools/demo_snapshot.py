@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 import action_policy
 import firmware_updates
 import model
+import parts
 from service import Service
 
 
@@ -47,6 +48,7 @@ def snapshot(printing=False):
         service.status = {
             "webhooks": {"state": "ready"},
             "motor_control": {"motor_ready": True},
+            "nozzle_brush": {"stage": "idle", "result": "", "message": ""},
             "print_stats": {
                 "state": "printing" if printing else "standby",
                 "filename": "Demo print.gcode" if printing else "",
@@ -149,6 +151,7 @@ def snapshot(printing=False):
 SCENARIOS = (
     "idle",
     "cfs-colours",
+    "similar-spools",
     "cfs-empty",
     "idle-lit",
     "spool-inserted",
@@ -162,6 +165,8 @@ SCENARIOS = (
     "empty-extruder",
     "multi-cfs-loading",
     "cfs-load-failed",
+    "cfs-unload-failed",
+    "cfs-release-held",
     "cfs-print-loading",
     "cfs-print-unloading",
     "printing",
@@ -183,6 +188,19 @@ SCENARIOS = (
     "notice",
     "disconnected",
     "shutdown",
+    "fault-place",
+    "fault-cutter",
+    "fault-chute",
+    "fault-homing",
+    "fault-bed",
+    "fault-unknown",
+    "mesh-bump",
+    "parts-fans",
+    "parts-fans-pro",
+    "parts-fan-failed",
+    "parts-sensors",
+    "parts-sensors-pro",
+    "fan-fault",
     "calibrating",
     "refreshing-files",
     "log-export",
@@ -195,7 +213,92 @@ SCENARIOS = (
     "dark-preview",
     "wifi-connected",
     "wifi-failed",
+    "brush-moving",
+    "brush-heating",
+    "brush-brushing",
+    "brush-hands_clear",
+    "brush-cleaning",
+    "brush-done",
+    "brush-cancelled",
+    "brush-failed",
 )
+
+# Motor faults as the K2 Klipper driver reports them: words, then data.
+CHECK_PATH = (
+    "1. Look for plastic, a raised plate, or a head part hitting the door or frame.\n"
+    "2. Check the belts for rubbing or fraying.\n"
+)
+RESTART = "3. Clear the bed, restart firmware, then home. If it returns, "
+MOTOR_FAULTS = {
+    "fault-place": (
+        "Where: back left (about X12 Y245), moving toward the front.",
+        CHECK_PATH + RESTART + "stop; share klippy.log.",
+        {"axes": ["x"], "position": [12, 245, 20], "direction": [0, -1, 0]},
+    ),
+    "fault-cutter": (
+        "Where: at the filament cutter, on the left side (about X-8 Y200), "
+        "moving toward the left.",
+        "1. Check the cutter lever moves freely and springs back.\n"
+        "2. Clear any filament or plastic jammed in the cutter.\n"
+        + RESTART + "run cutter calibration.",
+        {"axes": ["x"], "position": [-8, 200, 20], "direction": [-1, 0, 0],
+         "zone": "cutter"},
+    ),
+    "fault-chute": (
+        "Where: behind the bed, near the purge chute (about X133 Y355), "
+        "moving toward the front left.",
+        CHECK_PATH + RESTART + "stop; share klippy.log.",
+        {"axes": ["y"], "position": [133, 355, 20], "direction": [-0.77, -0.64, 0],
+         "zone": "chute"},
+    ),
+    "fault-homing": (
+        "Where: while moving toward the front.",
+        CHECK_PATH + RESTART + "stop; share klippy.log.",
+        {"axes": ["y"], "position": [None] * 3, "direction": [0, -1, 0]},
+    ),
+    "fault-bed": (
+        "Where: bed at about Z120, moving down.",
+        "Keep hands clear: the bed may drop.\n"
+        "1. Look under the bed for anything blocking it.\n"
+        "2. Clear the bed, restart firmware, then home. If it returns, "
+        "stop; share klippy.log.",
+        {"axes": ["z"], "position": [100, 100, 120], "direction": [0, 0, 1]},
+    ),
+    "fault-unknown": (
+        "Where: position not known.",
+        CHECK_PATH + RESTART + "stop; share klippy.log.",
+        {"axes": ["x"], "position": [None] * 3, "direction": None},
+    ),
+}
+
+
+def add_parts(data, travel=352.5, stalled=()):
+    """Every fan in the shipped profiles, with example speeds."""
+    measured = {"tachometer_pin": "demo"}
+    fans = {
+        "fan": (0.5, 5200), "heater_fan heatbreak_fan": (1, 11800),
+        "controller_fan extruder_motor_fan": (1, None),
+        "fan_generic auxiliary_fan": (0.25, None),
+        "temperature_fan chamber_exhaust_fans": (0, None),
+        "heater_fan chamber_heater_fan": (0, 0),
+        "controller_fan ssr_board_fan": (0.5, None),
+    }
+    for name, (speed, rpm) in fans.items():
+        failed = name in stalled
+        data["status"][name] = {"speed": 1 if failed else speed, "rpm": 0 if failed else rpm}
+        section = name.replace("heater_fan chamber", "chamber_heater_circulation_fan chamber")
+        data["settings"][section] = measured if rpm is not None else {}
+    data["settings"]["stepper_x"] = {"position_min": -4, "position_max": travel}
+    data["settings"]["fan_feedback"] = {
+        "fan_objects": "heater_fan chamber_heater_fan, heater_fan heatbreak_fan, fan",
+        "fan_names": "chamber heater fan, heatbreak fan, part cooling fan",
+    }
+    data["status"]["fan_feedback"] = {"stalled": list(stalled)}
+    data["settings"]["filament_switch_sensor filament_sensor"] = {}
+    data["status"]["filament_switch_sensor filament_sensor"] = {"filament_detected": True}
+    data["status"]["heater_generic chamber_heater"] = {"temperature": 31}
+    data["parts"] = parts.catalog(data["settings"])
+    data["part_states"] = parts.states(data["settings"], data["status"], True)
 
 
 def preview_scenario(name="idle", printing=False):
@@ -215,6 +318,8 @@ def preview_scenario(name="idle", printing=False):
     ]
     if name == "mesh-flat":
         points = [[0.025] * 9 for _ in range(9)]
+    elif name == "mesh-bump":
+        points[0][0] = 0.9
     data["status"]["bed_mesh"] = {
         "profile_name": "Demo bed",
         "mesh_min": [10, 10],
@@ -336,6 +441,30 @@ def preview_scenario(name="idle", printing=False):
                     "fault": True,
                 }
             ]
+    if name == "cfs-unload-failed":
+        data = preview_scenario("idle")
+        data["status"]["k2_cfs"]["release_supported"] = data["unload_failed"] = True
+        data["notices"] = [
+            {
+                "id": 1,
+                "title": "Unloading filament failed",
+                "detail": "Demo CFS unload failed. The CFS couldn't pull the filament back.",
+                "fault": True,
+            }
+        ]
+    if name == "cfs-release-held":
+        data = preview_scenario("cfs-unload-failed")
+        data["notices"] = [
+            {
+                "id": 1,
+                "title": "Pull the filament out",
+                "detail": "The printhead sensor still sees filament.\n"
+                "1. While it is hot, pull the filament out at the printhead.\n"
+                "2. The CFS then pulls the rest back by itself. If not, tap Pull the rest.",
+                "fault": False,
+                "release_rest": True,
+            }
+        ]
     if name in ("cfs-print-loading", "cfs-print-unloading"):
         data = preview_scenario("printing")
         action = "load" if name == "cfs-print-loading" else "unload"
@@ -466,6 +595,24 @@ def preview_scenario(name="idle", printing=False):
     if name == "printing-no-preview":
         data = preview_scenario("printing")
         data["platform"].pop("thumbnail", None)
+    if name.startswith("brush-"):
+        step = name.removeprefix("brush-")
+        temperature, remaining, message = {
+            "heating": (123, 160, ""),
+            "brushing": (205, 272, ""),
+            "hands_clear": (148, 45, "Brushing done."),
+            "done": (110, None, "Nozzle cleaned and parked."),
+            "cancelled": (190, None, "Nozzle brushing cancelled."),
+            "failed": (80, None, "The nozzle didn't heat up in time."),
+        }.get(step, (30, None, ""))
+        ended = step in ("done", "cancelled", "failed")
+        data["status"]["nozzle_brush"] = {
+            "stage": "idle" if ended else step, "target": 220, "remaining": remaining,
+            "result": step if ended else "", "message": message,
+        }
+        data["status"]["extruder"].update(
+            temperature=temperature, target=220 if step == "heating" else 0)
+        data["availability"] = action_policy.availability(data["status"], True, [])
     if name == "log-export":
         data["operations"] = [{"id": 1, "action": "export", "label": "Saving logs", "resources": ["storage"]}]
     if name == "refreshing-files":
@@ -508,6 +655,26 @@ def preview_scenario(name="idle", printing=False):
             "No trigger on probe after full movement. Check the nozzle and bed before retrying"
         )
         data["status"]["webhooks"]["state"] = "ready"
+    elif name in MOTOR_FAULTS:
+        where, steps, place = MOTOR_FAULTS[name]
+        message = "Stopped: the %s motor could not keep up.\n%s\n%s" % (
+            place["axes"][0].upper(), where, steps)
+        data["status"]["webhooks"].update(state="shutdown", state_message=message)
+        data["status"]["motor_control"]["last_fault"] = dict(place, where=where)
+        data["settings"].update({
+            "stepper_x": {"position_min": -4, "position_max": 352.5},
+            "stepper_y": {"position_min": -6.2, "position_max": 352},
+            "extended_zone_transform": {"standard_y_max": 352},
+            "box": {"cut_pos_y": 200, "wastebin_pos_x": 133},
+        })
+    elif name.startswith(("parts-fans", "parts-sensors")):
+        add_parts(data, 302 if name.endswith("-pro") else 352.5)
+    elif name == "parts-fan-failed":
+        add_parts(data, stalled=("heater_fan heatbreak_fan",))
+    elif name == "fan-fault":
+        add_parts(data, stalled=("heater_fan chamber_heater_fan",))
+        data["status"]["webhooks"].update(state="shutdown", state_message=(
+            "fan_feedback: chamber heater fan stalled \u2014 chamber heater emergency stop"))
     elif name == "shutdown":
         data["status"]["webhooks"].update(
             state="shutdown", state_message="Lost communication with the toolhead MCU"
@@ -558,6 +725,18 @@ def preview_scenario(name="idle", printing=False):
     data["availability"] = action_policy.availability(
         data["status"], data["connected"], data.get("operations", [])
     )
+    if name == "similar-spools":
+        for slot, colour in zip("ABCD", ("9A3324", "5C5A1E", "7A4B1E", "4B6120")):
+            data["status"]["hark_cfs_slots"]["slots"][slot]["color"] = colour
+            next(record for record in data["slots"] if record["slot"] == slot)["color"] = colour
+        data["status"]["filament_switch_sensor filament_sensor"] = {"filament_detected": True}
+        data["metadata"]["filaments"] = [
+            {"tool": tool, "type": "PLA", "colour": colour}
+            for tool, colour in enumerate(("9A3324", "4B6120", "FF8000"))
+        ]
+        data["metadata"]["suggested_mapping"] = model.suggest_mapping(
+            data["metadata"]["filaments"], data["status"]
+        )
     if name in ("cfs-colours", "cfs-empty"):
         for slot, colour in zip(data["slots"], ("00FFFF", "000000", "FFFFFF", "FF6A00")):
             slot["color"] = colour

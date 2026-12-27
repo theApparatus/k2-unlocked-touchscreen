@@ -1,0 +1,7 @@
+{
+  "description": "Motor fault at an unknown position: no picture.",
+  "scenario": "fault-unknown",
+  "page": "home",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

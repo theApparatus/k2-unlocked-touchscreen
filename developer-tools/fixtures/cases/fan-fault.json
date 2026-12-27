@@ -1,0 +1,7 @@
+{
+  "description": "Printer stopped by a stalled chamber heater fan, with its place.",
+  "scenario": "fan-fault",
+  "page": "home",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

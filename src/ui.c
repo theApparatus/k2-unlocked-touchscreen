@@ -2,6 +2,7 @@
 #include "screen.h"
 #include "presentation_policy.h"
 #include "status_screen.h"
+#include "location.h"
 #include "bed_screw_wizard.h"
 #include "../features/first_run/screens.h"
 #include "../features/cartographer-toggle/cartographer_toggle.h"
@@ -658,6 +659,12 @@ void settings_choices(lv_obj_t *parent, int y, const char *title, const Settings
             lv_obj_set_style_outline_color(b, app.accent, 0);
             lv_obj_set_style_outline_width(b, 3, 0);
             lv_obj_set_style_outline_pad(b, 3, 0);
+            color_check(b, width - 34, 4);
+        }
+        if (choice->name) {
+            lv_obj_t *name =
+                text(parent, choice->name, x - 4, y + 116, width + 8, &font_ui_16, false);
+            lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
         }
     }
 }
@@ -675,7 +682,9 @@ void ui_header(const char *title) {
     if (ui_section_root())
         return; /* Sidebar and selected tab already identify these sections. */
     button(app.content, "icon:arrow-left", 0, 19, 44, 44, "back", false);
-    text(app.content, title, 64, 23, 602, &font_heading_28, false);
+    lv_obj_t *label = text(app.content, title, 64, 23, 602, &font_heading_28, false);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(label, lv_font_get_line_height(&font_heading_28));
 }
 
 void footer(const char *left, const char *la, const char *right, const char *ra) {
@@ -858,12 +867,16 @@ void modal_message(const char *message) {
     lv_txt_get_size(&size, message, &font_ui_20, 0, 0, 500, LV_TEXT_FLAG_NONE);
     lv_obj_t *label =
         text(area, message, 6, size.y < 198 ? (198 - size.y) / 2 : 0, 500, &font_ui_20, false);
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    /* Numbered steps are easier to scan from a common left edge. */
+    lv_obj_set_style_text_align(
+        label, strstr(message, "\n1. ") ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
 }
 void ui_notice(const char *title, const char *message) {
     modal_frame(title, 120, 60, 560, 360, true);
     modal_message(message);
-    button(app.body, "OK", 160, 282, 240, 56, "close", true);
+    bool located =
+        location_button(app.body, "Show me where", location_of_message(message), 30, 280, 240, 60);
+    button(app.body, "OK", located ? 290 : 160, 282, 240, 56, "close", true);
 }
 void ui_confirm(const char *message, const char *command) {
     snprintf(app.confirm, sizeof(app.confirm), "%s", command);
@@ -884,11 +897,19 @@ void ui_confirm(const char *message, const char *command) {
         : !strcmp(kind, "micro_swiss")        ? "Confirm hotend installation"
         : !strcmp(kind, "hardware_apply")     ? "Apply hardware settings?"
         : !strcmp(command, "hardware_unload") ? "Unload filament"
-        : !strcmp(kind, "firmware_restart")   ? "Restart controller firmware?"
-        : !strcmp(kind, "system_reboot")      ? "Reboot system?"
-                                              : "Confirm";
+        : !strcmp(kind, "release") ? (B("unload_failed") ? "Release filament?" : "Try Unload first")
+        : !strcmp(kind, "firmware_restart") ? "Restart controller firmware?"
+        : !strcmp(kind, "system_reboot")    ? "Reboot system?"
+                                            : "Confirm";
     modal_frame(title, 120, 60, 560, 360, false);
     modal_message(message);
+    if (!strcmp(kind, "release") && !B("unload_failed")) {
+        button(app.body, "Cancel", 24, 282, 130, 56, "close", false);
+        button(app.body, "Release filament", 170, 282, 180, 56, "confirmed", false);
+        button(app.body, "Unload", 366, 282, 170, 56, "unload", true);
+        cJSON_Delete(parsed);
+        return;
+    }
     button(app.body, "Cancel", 24, 282, 230, 56, "close", false);
     const char *label =
         (!strcmp(kind, "delete_file") || !strcmp(kind, "delete_recording")) ? "OK" : "Continue";
@@ -910,6 +931,8 @@ void ui_confirm(const char *message, const char *command) {
         label = "Apply settings";
     else if (!strcmp(command, "hardware_unload"))
         label = "Open Filament";
+    else if (!strcmp(kind, "release"))
+        label = "Release filament";
     else if (!strcmp(kind, "restart"))
         label = "Restart Klipper";
     else if (!strcmp(kind, "firmware_restart"))
@@ -1532,6 +1555,7 @@ void ui_data(cJSON *data) {
     if (!json_equal(J("software.stage"), json_update_value(app.data, data, "software.stage")))
         app.dirty = true;
     bool was_bed_blocked = B("status.bed_inspection.blocked");
+    bool was_brushing = nozzle_brush_active();
     const char *previous_alert = presentation_print_alert_route();
     if (browser_pull_pending) {
         const char *key = !strcmp(app.route, "recordings") ? "recordings_refresh" : "files_refresh";
@@ -1590,6 +1614,12 @@ void ui_data(cJSON *data) {
         app.nav_dirty = true;
         if (bed_blocked)
             ui_route("bed_debris", false);
+    }
+    bool brushing = nozzle_brush_active();
+    if (brushing != was_brushing || (session_changed && brushing)) {
+        app.nav_dirty = true;
+        if (brushing && strcmp(app.route, "nozzle_brush"))
+            ui_route("nozzle_brush", false);
     }
     discard_inactive_alerts();
     if (!previous_link || !patch)
@@ -1777,6 +1807,8 @@ static const ActivitySpec activities[] = {{"home", "Homing"},
                                           {"extrude", "Moving\nfilament"},
                                           {"load", "Loading\nfilament"},
                                           {"unload", "Unloading\nfilament"},
+                                          {"release", "Releasing\nfilament"},
+                                          {"release_rest", "Releasing\nfilament"},
                                           {"rfid_refresh", "Reading\nRFID"},
                                           {"calibrate", "Calibrating"},
                                           {"calibration_result", "Saving\ncalibration"},
@@ -1911,7 +1943,8 @@ static void navigation(void) {
                   : (!strcmp(app.route, "bed_debris") || !strcmp(app.route, app.control_tab) ||
                      !strcmp(app.route, "edit") || !strcmp(app.route, "materials") ||
                      !strcmp(app.route, "colors") || !strcmp(app.route, "mesh") ||
-                     !strcmp(app.route, "bed_screw"))
+                     !strcmp(app.route, "parts") || !strcmp(app.route, "bed_screw") ||
+                     !strcmp(app.route, "nozzle_brush"))
                       ? 1
                       : 3;
     if (!strcmp(app.route, "printer_status") || !strcmp(app.route, "failed_print") ||
@@ -1943,11 +1976,14 @@ static void navigation(void) {
         !warning && !bed_blocked && app.connected && presentation_failed_print_active();
     bool progress = policy->surface == PROGRESS;
     bool error_warning = !warning && !bed_blocked && !failed_print && unread_printer_error();
-    if (!warning && !bed_blocked && !failed_print && !error_warning && !progress && !activity)
+    bool brushing = !warning && app.connected && nozzle_brush_active();
+    if (!warning && !bed_blocked && !failed_print && !error_warning && !progress && !activity &&
+        !brushing)
         return;
     const char *caption = warning         ? policy->caption
                           : bed_blocked   ? "Bed\nblocked"
                           : failed_print  ? "Print\nissue"
+                          : brushing      ? "Brushing\nnozzle"
                           : error_warning ? "Printer\nerror"
                           : progress      ? policy->caption
                                           : activity->caption;
@@ -1958,6 +1994,7 @@ static void navigation(void) {
                      : failed_print  ? (!strcmp(presentation_print_alert_route(), "no_extrusion")
                                             ? "route:no_extrusion"
                                             : "route:failed_print")
+                     : brushing      ? "route:nozzle_brush"
                      : error_warning ? "route:errors"
                      : progress      ? NULL
                                      : "route:history",
@@ -1966,7 +2003,7 @@ static void navigation(void) {
     lv_obj_set_style_border_width(control, 0, 0);
     if (progress)
         lv_obj_set_style_opa(control, LV_OPA_COVER, 0);
-    if (warning || bed_blocked || failed_print || error_warning) {
+    if (warning || bed_blocked || failed_print || (error_warning && !brushing)) {
         icon(control, warning ? "printer-unavailable" : "warning", 22, 0, 32,
              lv_color_hex(bed_blocked || failed_print ? 0xe6a75e : 0xe44747));
     } else {
@@ -2037,8 +2074,9 @@ static void printer_status_view(const PresentationPolicy *policy) {
     }
     if (policy->surface == WARNING) {
         StatusScreen screen = {
-            .title = policy->title,
+            .title = location_is_motor_fault(detail) ? "Printer stopped" : policy->title,
             .detail = detail,
+            .place = location_of_message(detail),
             .align_title_to_printer = true,
             .overlay = "status-connection-overlay",
             .overlay_x = 94,
@@ -2077,7 +2115,7 @@ void ui_render(void) {
     memset(app.positions, 0, sizeof(app.positions));
     memset(app.position_targets, 0, sizeof(app.position_targets));
     memset(app.position_arrows, 0, sizeof(app.position_arrows));
-    app.extrusion_temp = NULL;
+    app.extrusion_temp = app.brush_live = NULL;
     app.status_label = app.time_label = app.layer_label = app.progress = app.percent = NULL;
     lv_obj_clean(app.content);
     lv_obj_clear_flag(app.content, LV_OBJ_FLAG_SCROLLABLE);

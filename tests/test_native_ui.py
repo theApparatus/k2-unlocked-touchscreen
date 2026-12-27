@@ -58,6 +58,154 @@ class NativeUI(unittest.TestCase):
   actual=next(item['rect'] for item in items if item['action']==action)
   for got,want in zip(actual,expected):self.assertLessEqual(abs(got-want),1,(action,actual,expected))
 
+ def motor_fault(self,**place):
+  """A stopped printer with the driver's words and matching data."""
+  data=copy.deepcopy(self.data)
+  place={'where':'Where: back left (about X12 Y245), moving toward the front.','axes':['x'],
+         'position':[12,245,20],'direction':[0,-1,0],'zone':None,**place}
+  data['settings'].update({'stepper_x':{'position_min':-4,'position_max':302},
+                           'stepper_y':{'position_min':-6.5,'position_max':302},
+                           'extended_zone_transform':{'standard_y_max':302}})
+  data['status']['webhooks']={'state':'shutdown','state_message':
+      'Stopped: the X motor could not keep up.\n'+place['where']+'\n1. Look for plastic.'}
+  data['status']['motor_control']={'motor_ready':False,'last_fault':place}
+  return data
+
+ def shown_places(self,items):
+  return [json.loads(item['action'][len('show_where:'):]) for item in items
+          if (item['action'] or '').startswith('show_where:')]
+
+ def test_motor_fault_shows_where_and_keeps_recovery(self):
+  for place in ({},{'zone':'cutter','position':[-8,200,20]},{'zone':'cutter','position':[None]*3},
+                {'position':[None]*3},{'axes':['z'],'position':[None]*3,'direction':[0,0,1]}):
+   with self.subTest(place=place):
+    data=self.motor_fault(**place)
+    items,commands=self.render('printer_status',data=data)
+    self.assertEqual(self.shown_places(items),[data['status']['motor_control']['last_fault']])
+    self.assertTrue({'restart:klipper','restart:firmware'}<={item['action'] for item in items})
+    self.assertFalse(commands)
+    action=next(item['action'] for item in items if (item['action'] or '').startswith('show_where:'))
+    items,_=self.render('printer_status',[action],data)
+    self.assertIn('close',[item['action'] for item in items])
+    items,_=self.render('printer_status',[action,'close'],data)
+    self.assertNotIn('close',[item['action'] for item in items])
+
+ def test_motor_fault_without_a_usable_place_has_no_picture(self):
+  unknown=self.motor_fault(where='Where: position not known.',position=[None]*3,direction=None)
+  still=self.motor_fault(axes=['z'],direction=None)
+  other=self.motor_fault();other['status']['webhooks']['state_message']='Lost communication with MCU'
+  older=self.motor_fault();older['status']['motor_control']={'motor_ready':False}
+  no_limits=self.motor_fault()
+  for name in ('stepper_x','stepper_y'):no_limits['settings'].pop(name)
+  broken=self.motor_fault();broken['status']['motor_control']['last_fault']='x'
+  for name,data in dict(unknown=unknown,still=still,other=other,older=older,no_limits=no_limits,
+                        broken=broken).items():
+   with self.subTest(case=name):
+    items,_=self.render('printer_status',data=data)
+    self.assertEqual(self.shown_places(items),[])
+    self.assertIn('restart:firmware',[item['action'] for item in items])
+
+ def test_motor_fault_alert_is_short_and_named(self):
+  screen=self.path/'screen.ppm'
+  def shown(data):
+   self.render('printer_status',data=data)
+   return screen.read_bytes()
+  front=shown(self.motor_fault())
+  # The picture replaces the coordinates and direction, but not the place.
+  self.assertEqual(front,shown(self.motor_fault(where='Where: back left (about X13 Y246), moving toward the back.')))
+  self.assertNotEqual(front,shown(self.motor_fault(where='Where: back right (about X12 Y245), moving toward the front.')))
+  # A motor fault keeps its own title and all its words without a picture.
+  unknown=self.motor_fault(where='Where: position not known, moving.',position=[None]*3,direction=None)
+  older=copy.deepcopy(unknown);older['status']['motor_control'].pop('last_fault')
+  words=self.motor_fault(where='Where: position not known.',position=[None]*3,direction=None)
+  self.assertNotEqual(shown(unknown),shown(older))
+  self.assertNotEqual(shown(unknown),shown(words))
+
+ def test_error_log_offers_the_place_after_a_restart(self):
+  data=self.motor_fault();place=data['status']['motor_control']['last_fault']
+  data['status']['webhooks']={'state':'ready'}
+  data['events']=[{'id':7,'title':'Printer error','fault':True,'time':1700000000,
+                   'detail':'Before this restart: Stopped: the X motor could not keep up. '+place['where']},
+                  {'id':8,'title':'Printer error','fault':True,'time':1700000001,'detail':'Heater fault'}]
+  items,_=self.render('errors',['error_event:7'],data)
+  self.assertEqual(self.shown_places(items),[place])
+  items,_=self.render('errors',['error_event:8'],data)
+  self.assertEqual(self.shown_places(items),[])
+
+ def with_parts(self,travel=352.5,stalled=(),tachometer=True):
+  """The fans of the shipped profiles, described by the real backend."""
+  import parts
+  data=copy.deepcopy(self.data);tach={'tachometer_pin':'PA1'} if tachometer else {}
+  data['settings'].update({'stepper_x':{'position_min':-4,'position_max':travel},'fan':tach,
+      'heater_fan heatbreak_fan':tach,'controller_fan extruder_motor_fan':{},'fan_generic auxiliary_fan':{},
+      'chamber_heater_circulation_fan chamber_heater_fan':tach,'temperature_fan chamber_exhaust_fans':{},
+      'controller_fan ssr_board_fan':{},'fan_feedback':{
+          'fan_objects':'heater_fan chamber_heater_fan, heater_fan heatbreak_fan, fan',
+          'fan_names':'chamber heater fan, heatbreak fan, part cooling fan'}})
+  data['status'].update({'fan':{'speed':.5,'rpm':5000.},'fan_feedback':{'stalled':list(stalled)}})
+  data['parts']=parts.catalog(data['settings'])
+  data['part_states']=parts.states(data['settings'],data['status'],True)
+  return data
+
+ def test_fans_page_opens_the_picture_only_when_parts_are_known(self):
+  items,_=self.render('fans',data=self.with_parts())
+  self.assertIn('parts:fans',[item['action'] for item in items])
+  items,_=self.render('fans',data=dict(self.data,parts=[]))
+  self.assertNotIn('parts:fans',[item['action'] for item in items])
+
+ def test_every_fan_is_listed_and_can_be_chosen(self):
+  data=self.with_parts(stalled=['heater_fan heatbreak_fan'])
+  expected=['part:'+part['id'] for part in data['parts'] if part['group']=='fans']
+  self.assertEqual(len(expected),7)
+  screens=set()
+  for action in expected:
+   items,commands=self.render('parts',[action],data)
+   self.assertEqual([item['action'] for item in items if (item['action'] or '').startswith('part:')],expected)
+   self.assertFalse(commands)
+   screens.add((self.path/'screen.ppm').read_bytes())
+  self.assertEqual(len(screens),len(expected))
+  self.render('parts',data=dict(self.data,parts=[]))
+
+ def test_sensors_are_a_separate_group_with_their_readings(self):
+  data=self.with_parts()
+  shown=lambda items:[item['action'] for item in items if (item['action'] or '').startswith('part:')]
+  expected=['part:'+part['id'] for part in data['parts'] if part['group']=='sensors']
+  self.assertIn('part:bed_sensor',expected)
+  items,_=self.render('fans',['parts:sensors'],data)
+  self.assertEqual(shown(items),expected)
+  blank=(self.path/'screen.ppm').read_bytes()
+  data['part_states']['bed_sensor']={'state':'reading','words':'61 °C'}
+  self.render('fans',['parts:sensors'],data)
+  self.assertNotEqual((self.path/'screen.ppm').read_bytes(),blank)
+  items,_=self.render('fans',['parts:sensors','parts:fans'],data)
+  self.assertEqual(len(shown(items)),7)
+
+ def test_stalled_fan_messages_show_the_fan(self):
+  data=self.with_parts()
+  data['status']['webhooks']={'state':'shutdown','state_message':
+      'fan_feedback: chamber heater fan stalled — chamber heater emergency stop'}
+  items,_=self.render('printer_status',data=data)
+  self.assertEqual([place['part'] for place in self.shown_places(items)],['chamber_heater_fan'])
+  data=self.with_parts()
+  data['events']=[{'id':7,'title':'Printer error','fault':True,'time':1700000000,
+                   'detail':'fan_feedback: STALL on heatbreak fan for 20s — pausing print'},
+                  {'id':8,'title':'Printer error','fault':True,'time':1700000001,
+                   'detail':'The heatbreak fan is fine'}]
+  items,_=self.render('errors',['error_event:7'],data)
+  self.assertEqual([place['part'] for place in self.shown_places(items)],['heatbreak_fan'])
+  items,_=self.render('errors',['error_event:8'],data)
+  self.assertEqual(self.shown_places(items),[])
+
+ def test_mesh_offers_its_bump_only_when_there_is_one(self):
+  mesh={'mesh_min':[5,5],'mesh_max':[295,295],'profile_name':'default','profiles':{}}
+  flat=[[0.]*5 for _ in range(5)];bump=copy.deepcopy(flat);bump[0][0]=.9
+  for points,expected in ((bump,[[5,5]]),(flat,[])):
+   data=self.motor_fault();data['status']['webhooks']={'state':'ready'}
+   data['status']['motor_control']={'motor_ready':True}
+   data['status']['bed_mesh']=dict(mesh,probed_matrix=points,mesh_matrix=points)
+   items,_=self.render('mesh',data=data)
+   self.assertEqual([place['position'] for place in self.shown_places(items)],expected)
+
  def test_firmware_notice_is_independent_of_package_automation(self):
   self.data['software']={'connected':True,'automatic':False,'release_id':'fw','version':'2.0'}
   items,commands=self.render('home')
@@ -1016,6 +1164,77 @@ while True:
             'route:refill':[673,398,64,68]}
   for action,rect in expected.items():self.assert_rect(items,action,rect)
 
+ def test_filament_stuck_is_separate_from_unload(self):
+  import action_policy
+  def ready(state='standby',supported=True):
+   data=copy.deepcopy(self.data)
+   data['status']['k2_cfs']['release_supported']=supported
+   data['status']['print_stats']['state']=state
+   data['availability']=action_policy.availability(data['status'],True,[])
+   return data
+  data=ready()
+  actions=lambda items:{item['action'] for item in items}
+  self.assertNotIn('release',actions(self.render('filament',data=data)[0]))
+  self.assertNotIn('release',actions(self.render('refill',data=ready(supported=False))[0]))
+  self.assertIn('release',actions(self.render('refill',data=data)[0]))
+  items,_=self.render('refill',data=ready('printing'))
+  self.assertFalse(next(i for i in items if i['action']=='release')['enabled'])
+  items,commands=self.render('refill',['release'],data)
+  self.assertLessEqual({'close','unload','confirmed'},actions(items))
+  self.assertEqual(commands,[])
+  items,commands=self.render('refill',['release','unload'],data)
+  self.assertEqual(commands,[{'action':'unload'}])
+  self.assertNotIn('confirmed',actions(items))
+  _,commands=self.render('refill',['release','confirmed'],data)
+  self.assertEqual(commands,[{'action':'release','confirm':True}])
+  data['unload_failed']=True
+  items,_=self.render('refill',['release'],data)
+  self.assertIn('confirmed',actions(items))
+  self.assertNotIn('unload',actions(items))
+  data['status']['k2_cfs']['fitted']=False
+  self.assertIn('release',actions(self.render('hardware',data=data)[0]))
+
+ def test_unload_suggests_release_after_an_unfinished_cut(self):
+  import action_policy
+  data=copy.deepcopy(self.data)
+  data['availability']=action_policy.availability(data['status'],True,[])
+  for supported,expected in ((False,[{'action':'unload'}]),(True,[])):
+   data['status']['k2_cfs'].update(cut_unfinished=True,release_supported=supported)
+   data['unload_failed']=True
+   items,commands=self.render('filament',['unload'],data)
+   self.assertEqual(commands,expected)
+   self.assertEqual('confirmed' in {item['action'] for item in items},supported)
+  _,commands=self.render('filament',['unload','confirmed'],data)
+  self.assertEqual(commands,[{'action':'release','confirm':True}])
+
+ def test_failed_unload_offers_release(self):
+  import action_policy
+  data=copy.deepcopy(self.data)
+  data['notices']=[{'id':1,'title':'Unloading filament failed','detail':'Test failure','fault':True}]
+  items,_=self.render('home',data=data)
+  self.assertNotIn('notice_release:1',{item['action'] for item in items})
+  data['status']['k2_cfs']['release_supported']=True
+  data['availability']=action_policy.availability(data['status'],True,[])
+  items,_=self.render('home',data=data)
+  self.assertLessEqual({'notice_ack:1','notice_release:1'},{item['action'] for item in items})
+  _,commands=self.render('home',['notice_release:1','confirmed'],data)
+  self.assertEqual(commands,[{'action':'ack','id':1},{'action':'release','confirm':True}])
+
+ def test_held_filament_offers_the_cfs_pull_once_the_printhead_is_clear(self):
+  import action_policy
+  data=copy.deepcopy(self.data)
+  data['status']['k2_cfs'].update(release_supported=True,active_slot='A')
+  data['notices']=[{'id':1,'title':'Release filament finished','detail':'Held','fault':False,'release_rest':True}]
+  for detected in (True,False):
+   data['status']['filament_switch_sensor filament_sensor']={'filament_detected':detected}
+   data['availability']=action_policy.availability(data['status'],True,[])
+   items,_=self.render('home',data=data)
+   button=next(i for i in items if i['action']=='release_rest')
+   self.assertEqual(button['enabled'],not detected)
+   self.assertIn('notice_ack:1',{item['action'] for item in items})
+  _,commands=self.render('home',['release_rest'],data)
+  self.assertEqual(commands,[{'action':'release_rest'}])
+
  def test_rfid_refresh_is_a_separate_per_slot_touch_target(self):
   data=copy.deepcopy(self.data)
   data['status']['k2_cfs']['rfid_supported']=True
@@ -1886,7 +2105,7 @@ while True:
   data['filament_activity']=None
   items,_=self.render('filament',['unit:2'],data)
   x,y,w,h=next(item['rect'] for item in items if item['action']=='slot:2B')
-  cx,cy=x+w//2,y+(h-166)//2+68
+  cx,cy=x+w//2,y+75  # One CFS: the reel sits above its color name.
   bounds=(cx-35,cy-35,cx+35,cy+35)
   with Image.open(self.path/'screen.ppm') as screen:
    empty=screen.crop(bounds).tobytes()
@@ -1921,7 +2140,7 @@ while True:
   spool.update(color='000000',rfid_percent=100,rfid_identified=True)
   items,_=self.render('filament',data=data)
   x,y,w,h=next(item['rect'] for item in items if item['action']=='slot:C')
-  cx,cy=x+w//2,y+(h-166)//2+68
+  cx,cy=x+w//2,y+75  # One CFS: the reel sits above its color name.
   reel=(cx-35,cy-35,cx+35,cy+35)
   hub=(cx-11,cy-9,cx+11,cy+9)
 

@@ -1,6 +1,8 @@
 #include "status_screen.h"
+#include "location.h"
 #include "screen.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 static void status_image(const char *name, int x, int y, int width, int height) {
     char path[1400];
@@ -56,8 +58,12 @@ void status_screen_progress(const char *title, const PresentationPolicy *policy)
 }
 
 void status_screen_render(const StatusScreen *screen) {
-    status_image("status-printer-base", -3, 71, 271, 271);
-    if (screen->overlay)
+    bool located = location_picture(app.content, screen->place, 0, 71, 271, 271, true) != NULL;
+    if (screen->brush)
+        brush_picture(app.content, 0, 66, 280, screen->brush);
+    else if (!located)
+        status_image("status-printer-base", -3, 71, 271, 271);
+    if (screen->overlay && !located)
         status_image(screen->overlay, screen->overlay_x, screen->overlay_y - 12,
                      screen->overlay_width, screen->overlay_height);
     if (screen->toolhead_overlay)
@@ -65,15 +71,18 @@ void status_screen_render(const StatusScreen *screen) {
 
     /* The first visible pixels of font_ui_36 sit 10 px below the label top. */
     const int title_y = screen->align_title_to_printer ? 71 - 10 : 132;
-    const int detail_y = title_y + (screen->toolhead_overlay ? 101 : 64);
+    const int detail_y = title_y + (screen->toolhead_overlay || screen->live_line ? 101 : 64);
     lv_obj_t *heading = text(app.content, screen->title, 282, title_y, 418, &font_ui_36, false);
-    lv_obj_set_style_text_align(heading, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_align(heading, located ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_color(heading, lv_color_hex(0xf2f4f7), 0);
     lv_obj_t *area = scroll_area(detail_y, 363);
     lv_obj_set_pos(area, 282, detail_y);
     lv_obj_set_size(area, 392, 363 - detail_y);
-    lv_obj_t *detail = text(area, screen->detail, 0, 0, 392, &font_ui_20, true);
-    lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_CENTER, 0);
+    char *brief = located ? location_short_message(screen->detail) : NULL;
+    lv_obj_t *detail = text(area, brief ? brief : screen->detail, 0, 0, 392, &font_ui_20, true);
+    free(brief);
+    /* Numbered steps read better from a straight left edge. */
+    lv_obj_set_style_text_align(detail, located ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
 
     if (screen->tertiary_label) {
         button_fixed(app.content, screen->secondary_label, 0, 379, 210, 70,

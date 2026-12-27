@@ -10,7 +10,7 @@ from .action_profile import ActionProfile
 
 class Unlocked:
     name = 'unlocked'
-    _standard = frozenset('G0 G1 G4 G28 G90 G91 G92 M18 M82 M83 M84 M104 M106 M107 M109 M140 M190 M204 M220 M221 M400 SET_IDLE_TIMEOUT SET_STEPPER_ENABLE BOX_PRINT_START SAVE_CONFIG SAVE_GCODE_STATE RESTORE_GCODE_STATE BED_MESH_CLEAR BED_MESH_CALIBRATE BED_MESH_PROFILE Z_TILT_ADJUST SHAPER_CALIBRATE PID_CALIBRATE BELT_TENSION CALIBRATE_CUT_POS SET_GCODE_OFFSET SET_HEATER_TEMPERATURE TEMPERATURE_WAIT SET_FAN_SPEED SET_TEMPERATURE_FAN_MANUAL_SPEED SET_PIN SET_VELOCITY_LIMIT PRINT_WATCH_SERVICE_MOVE PRINT_WATCH_SERVICE_EXTRUDE TURN_OFF_HEATERS EXCLUDE_OBJECT PAUSE RESUME CANCEL_PRINT SDCARD_PRINT_FILE'.split())
+    _standard = frozenset('G0 G1 G4 G28 G90 G91 G92 M18 M82 M83 M84 M104 M106 M107 M109 M140 M190 M204 M220 M221 M400 SET_IDLE_TIMEOUT SET_STEPPER_ENABLE BOX_PRINT_START SAVE_CONFIG SAVE_GCODE_STATE RESTORE_GCODE_STATE BED_MESH_CLEAR BED_MESH_CALIBRATE BED_MESH_PROFILE Z_TILT_ADJUST SHAPER_CALIBRATE PID_CALIBRATE BELT_TENSION CALIBRATE_CUT_POS NOZZLE_BRUSH SET_GCODE_OFFSET SET_HEATER_TEMPERATURE TEMPERATURE_WAIT SET_FAN_SPEED SET_TEMPERATURE_FAN_MANUAL_SPEED SET_PIN SET_VELOCITY_LIMIT PRINT_WATCH_SERVICE_MOVE PRINT_WATCH_SERVICE_EXTRUDE TURN_OFF_HEATERS EXCLUDE_OBJECT PAUSE RESUME CANCEL_PRINT SDCARD_PRINT_FILE'.split())
 
     _cfs_preferences = {
         "cfs_auto_refill": ("runout_swap_enabled", "cfs.auto_refill"),
@@ -161,6 +161,10 @@ class Unlocked:
                'print_locked_slots': locked_slots,
                'rfid_supported': api.get('backend_ready') is True
                                  and 'rfid_refresh' in (api.get('capabilities') or {}).get('operations', []),
+               # Release also works while the CFS is not ready.
+               'release_supported': 'release' in (api.get('capabilities') or {}).get('operations', []),
+               # Unload refuses until this filament is out: it would cut again.
+               'cut_unfinished': box.get('cut_unfinished') is True,
                'filament_activity': rfid_activity or motion,
                'change_pending': (bool(request_id) and rfid_activity is None)
                                  or (box.get('operation') or {}).get('state') == 'running'}
@@ -193,7 +197,11 @@ class Unlocked:
         return int(value)
 
     def filament(self, mr, action, request, timeout=3600, status=None):
-        slot = 'loaded' if action == 'unload' else self.slot(request['slot'])
+        # The last part of a release: only the CFS moves.
+        cfs_only = action == 'release_rest'
+        if cfs_only:
+            action = 'release'
+        slot = 'loaded' if action in ('unload', 'release') else self.slot(request['slot'])
         status = status or {}
         box = status.get('box') or {}
         cfs = status.get('k2_cfs') or {}
@@ -215,12 +223,14 @@ class Unlocked:
         with self.condition:
             if self.api_status.get('session_id') and info.get('session_id') != self.api_status['session_id']:
                 raise RuntimeError('The printer reconnected. Wait for the CFS slots to refresh, then try again.')
-        if not info.get('backend_ready'):
+        if not info.get('backend_ready') and action != 'release':
             raise ValueError('The CFS controls are still starting. Wait for the CFS slots to refresh and try again.')
         if action not in info.get('capabilities', {}).get('operations', []):
             raise ValueError('This printer does not support that CFS operation.')
         payload = {'api_version': 1, 'request_id': info['next_request_id'], 'topology': info['topology'],
                    'operation': action, 'slot': slot}
+        if cfs_only:
+            payload['cfs_only'] = True
         # Submit once. A lost response never authorizes a new physical request ID.
         operation = self.call(mr, 'submit', payload)['operation']
         deadline = time.monotonic() + timeout

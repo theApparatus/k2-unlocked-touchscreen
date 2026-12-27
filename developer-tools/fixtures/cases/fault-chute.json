@@ -1,0 +1,7 @@
+{
+  "description": "Motor fault behind the bed, near the purge chute.",
+  "scenario": "fault-chute",
+  "page": "home",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

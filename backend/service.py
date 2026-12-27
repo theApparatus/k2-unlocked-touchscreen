@@ -68,6 +68,7 @@ except ModuleNotFoundError as exc:
 from snapshot_codec import SnapshotEncoder, same_value
 from static_resources import ResourceFile
 from state_updates import WakeChannel
+import parts
 import platform_services as platform
 from bridge_client import BridgeClient
 from print_watch_client import PrintWatchClient, FEATURES as PRINT_WATCH_FEATURES
@@ -130,13 +131,18 @@ PRESENTATION_OBJECTS = {
     "refill": ("hark_cfs_slots",),
     "heaters": ("extruder", "heater_bed", "hark_chamber", "temperature_sensor chamber_temperature"),
     "axes": ("gcode_move",),
-    "availability": ("webhooks", "toolhead", "gcode_move", "print_stats", "print_watch", "k2_cfs", "filament_switch_sensor filament_sensor", "idle_timeout", "configfile", "motor_control"),
+    "availability": ("webhooks", "toolhead", "gcode_move", "print_stats", "print_watch", "k2_cfs", "filament_switch_sensor filament_sensor", "idle_timeout", "configfile", "motor_control", "nozzle_brush"),
     "prefs": ("idle_timeout",),
     "filament_activity": ("k2_cfs", "hark_cfs_slots"),
     "cfs_units": ("k2_cfs", "hark_cfs_slots"),
     "wifi": (),
+    "parts": (),
 }
 
+# After a release that needs a hand: how long to watch the printhead sensor, and
+# how long it must stay clear before the CFS pulls the rest.
+RELEASE_WAIT = 600.0
+RELEASE_CLEAR = 2.0
 TIMER_CHOICES = {"idle": (0, 900, 1800, 3600, 86400)}
 PREFERENCE_LABELS = {
     "brightness": "Brightness",
@@ -281,6 +287,7 @@ class Service:
         self.files_preload_retry_at = 0.0
         self.files_ready = False
         self.results = deque(maxlen=32)
+        self.unload_failed = False
         self.result = None
         self.operation_id = 0
         self.history_id = 0
@@ -754,7 +761,7 @@ class Service:
                     value = self.snapshot()
                 finally:
                     self.use_input_revisions = False
-                for key in ("settings", "zones", "timezone_presets", "tune_limits"):
+                for key in ("settings", "parts", "zones", "timezone_presets", "tune_limits"):
                     value.pop(key, None)
                 self.presentation = value
                 self.presentation_deadline = self.next_snapshot_deadline()
@@ -839,6 +846,7 @@ class Service:
             previous_resource = self.resources.descriptor
             self.resources.publish({
                 "settings": self.settings,
+                "parts": parts.catalog(self.settings),
                 "zones": storage.timezones(),
                 "timezone_presets": storage.timezone_presets(),
                 "tune_limits": model.TUNE_LIMITS,
@@ -1184,7 +1192,7 @@ class Service:
                 "id": token,
                 "action": action,
                 "slot": (self.status.get("k2_cfs", {}).get("active_slot") or "E")
-                if action == "unload"
+                if action in ("unload", "release", "release_rest")
                 else request.get("slot", ""),
                 "heater": request.get("heater", ""),
                 "fan": request.get("fan", ""),
@@ -1343,7 +1351,11 @@ class Service:
                 fault=printer_fault,
                 modal=not printer_fault and action != "screw_wizard",
                 history_only=action in ("hardware_apply", "first_run_features") or wizard_result,
-                silent=action in ("load", "unload", "extrude"),
+                # A failed unload gets a popup when it can offer Release filament.
+                silent=action in ("load", "extrude") or (
+                    action == "unload"
+                    and not self.status.get("k2_cfs", {}).get("release_supported")
+                ),
             )
         finally:
             with self.lock:
@@ -1358,6 +1370,9 @@ class Service:
                 if action == "screw_wizard" and self.bed_screws.claimed:
                     self.bed_screws.claimed = False
                     self.bed_screws.publish(15,active=False,message=failure or "Bed adjustment ended")
+                if action == "unload" or (action == "load" and success):
+                    # Release filament suggests Unload unless that has failed.
+                    self.unload_failed = not success
                 self.result = result
                 self.results.append(result)
                 self.operations.pop(token, None)
@@ -1534,6 +1549,10 @@ class Service:
                 "stream": self.stream_connected,
                 "status": status,
                 "settings": settings,
+                "parts": self.cached_presentation(
+                    "parts", parts.sections(settings), lambda: parts.catalog(settings)),
+                "part_states": parts.states(settings, status, self.connected)
+                if self.visible_page == "parts" else {},
                 "slots": slots,
                 "heaters": heaters,
                 "axes": axis,
@@ -1561,6 +1580,8 @@ class Service:
                 "availability": self.control_availability(status),
                 "bed_screws": self.bed_screws.snapshot(),
                 "result": self.result,
+                "unload_failed": self.unload_failed
+                or bool(self.status.get("k2_cfs", {}).get("cut_unfinished")),
                 "platform": self.platform,
                 **({
                     "software": self.software_summary,
@@ -1939,6 +1960,20 @@ class Service:
                                  "gcode_move", field, value / 100)
         elif action in ("load", "unload", "rfid_refresh"):
             self.filament_action(action, r, status)
+        elif action in ("release", "release_rest"):
+            if action == "release_rest":
+                with self.lock:
+                    self.notices = [n for n in self.notices if not n.get("release_rest")]
+                    self.changed()
+            elif r.get("confirm") is not True:
+                raise ValueError("Confirm releasing the filament")
+            self.release_finished(self.filament_action(action, r, status)["result"])
+        elif action in ("nozzle_brush", "nozzle_brush_control"):
+            step = r.get("step")
+            if step not in (("START",) if action == "nozzle_brush" else
+                            ("DONE", "REHEAT", "CLEAN", "CANCEL")):
+                raise ValueError("Unknown nozzle cleaning step")
+            self.gcode(self.action_command("nozzle.brush", step=step))
         elif action == "slot_clear":
             slot = str(r.get("slot", ""))
             if r.get("confirm") is not True or (
@@ -2178,6 +2213,51 @@ class Service:
 
     def filament_action(self, action, r, status):
         return self.integration.filament(self.mr, action, r, status=status)
+
+    def release_finished(self, result):
+        """Show what the driver found, since the sensors decide the next step."""
+        if not result.get("pull_by_hand"):
+            self.event("Release filament finished", result["message"], modal=True)
+            return
+        found = result["message"].split("\n")[:2]
+        steps = found + ["2. The CFS then pulls the rest back by itself. If not, tap Pull the rest."]
+        with self.lock:
+            notice = self.event("Pull the filament out", "\n".join(steps), modal=True)
+            if notice is None:
+                return
+            notice["release_rest"] = True
+        threading.Thread(target=self.watch_release, args=(notice["id"],), daemon=True).start()
+
+    def watch_release(self, notice):
+        """While the message is up, let the CFS pull once the printhead is clear.
+
+        The sensor must stay clear for a moment: filament that is being
+        worked loose can uncover it and slide back. Closing the message ends
+        the wait, and only the CFS moves.
+        """
+        deadline = time.monotonic() + RELEASE_WAIT
+        clear_since = None
+        while time.monotonic() < deadline:
+            time.sleep(0.2)
+            with self.lock:
+                if not any(n["id"] == notice for n in self.notices):
+                    return
+                clear = self.connected and self.status.get(
+                    "filament_switch_sensor filament_sensor", {}
+                ).get("filament_detected") is False
+                # Wait quietly while a hand is at the nozzle.
+                clear = clear and not action_policy.nozzle_brush_active(self.status)
+            if not clear:
+                clear_since = None
+                continue
+            clear_since = clear_since or time.monotonic()
+            if time.monotonic() - clear_since < RELEASE_CLEAR:
+                continue
+            try:
+                self.submit({"action": "release_rest"})
+                return
+            except action_policy.ActionBusy:
+                clear_since = None  # Try again later. The button stays for the user.
 
     def save_slot(self, r, status, settings):
         self.refresh_catalogue()
@@ -2421,6 +2501,7 @@ class Service:
             # A renewed subscription can report the same message again.
             previous_message = "" if remote_reboot or reset_clock else (
                 model.printer_activity(self.status))
+            was_soaking = bool(previous_message) and model.bed_soaking(self.status)
             changed_objects = set()
             if new_epoch or reset_clock:
                 self.messages.reset_connection()
@@ -2509,7 +2590,9 @@ class Service:
                 self.cfs_slot_notices()
             if changed_objects.intersection(("display_status", "webhooks")):
                 message = model.printer_activity(self.status)
-                if message and message != previous_message:
+                # Log the start of a bed soak, not each step of its countdown.
+                counting_down = was_soaking and model.bed_soaking(self.status)
+                if message and message != previous_message and not counting_down:
                     self.event(message, history_only=True)
             filename = self.status.get("print_stats", {}).get("filename", "")
             if filename != previous_file and filename != self.platform.get(
@@ -2531,9 +2614,8 @@ class Service:
             if state_changed:
                 self.changed(objects=changed_objects)
             self.refresh_display_subscription(previous_subscription)
-        if model.active(self.status) or self.status.get("webhooks", {}).get(
-            "state"
-        ) in ("error", "shutdown"):
+        if (model.active(self.status) or action_policy.nozzle_brush_active(self.status)
+                or self.status.get("webhooks", {}).get("state") in ("error", "shutdown")):
             self.wake_screen()
         return True
 
@@ -2601,6 +2683,7 @@ class Service:
             params = message.get("params") or []
             line = params[0] if params else ""
             with self.lock:
+                error = self.messages.error_text(line)
                 prompt_response = self.messages.response_line(line, self.status)
                 if prompt_response:
                     self.changed()
@@ -2608,8 +2691,8 @@ class Service:
                         self.wake_screen()
             if prompt_response:
                 return
-            if isinstance(line, str) and line.startswith("!!"):
-                self.event("Printer error", line[2:].strip(), fault=True)
+            if error is not None:
+                self.event("Printer error", error, fault=True)
         elif "result" in message and "status" in message["result"]:
             result = message["result"]
             self.merge_display_status(
@@ -2667,7 +2750,7 @@ class Service:
             for name in OBJECTS
         }
         objects=self.integration.subscription(objects)
-        motion, tuning = demand
+        motion, tuning, show_parts = demand
         objects["toolhead"] = ["homed_axes"] + (["position"] if motion else [])
         move = (["position", "gcode_position"] if motion else []) + (list(TUNING_FIELDS) if tuning else [])
         if move:
@@ -2678,6 +2761,11 @@ class Service:
         objects["virtual_sdcard"] = ["progress", "calibrate"]
         if motion:
             objects["motion_report"] = ["live_position"]
+        if show_parts:
+            for name, fields in parts.subscription().items():
+                wanted = objects.get(name, ())
+                if wanted is not None:  # None already asks for every field.
+                    objects[name] = list(dict.fromkeys([*wanted, *fields]))
         self.display_subscriptions[demand] = objects
         return objects
 
@@ -2724,6 +2812,17 @@ class Service:
                 self.status[name] = retained
             else:
                 self.status.pop(name, None)
+        if self.display_demand()[2] != previous[2]:
+            # Drop the readings that only the parts page asked for.
+            for name in parts.subscription():
+                fields = current.get(name, ())
+                if fields is None or name not in self.status:
+                    continue
+                retained = {key: value for key, value in self.status[name].items() if key in fields}
+                if retained:
+                    self.status[name] = retained
+                else:
+                    self.status.pop(name)
         self.request_subscription_refresh()
         self.notify_state()
 
@@ -3533,12 +3632,10 @@ class Service:
                         stamp = float(row.get("time", 0))
                         message = row.get("message", "")
                         with self.lock:
-                            if (
-                                stamp > self.last_alert
-                                and row.get("type") == "response"
-                                and message.startswith("!!")
-                            ):
-                                self.event("Printer error", message[2:].strip(), fault=True)
+                            error = (self.messages.error_text(message)
+                                     if row.get("type") == "response" else None)
+                            if stamp > self.last_alert and error is not None:
+                                self.event("Printer error", error, fault=True)
                             self.last_alert = max(self.last_alert, stamp)
                     alerts_at = now
             except Exception as error:

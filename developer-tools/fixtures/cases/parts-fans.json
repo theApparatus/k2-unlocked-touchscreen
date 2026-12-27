@@ -1,0 +1,7 @@
+{
+  "description": "Where the fans are and what they are doing, on a K2 Plus.",
+  "scenario": "parts-fans",
+  "page": "parts",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

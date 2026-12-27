@@ -36,8 +36,8 @@ typedef struct {
     uint64_t software_waiting;
     lv_obj_t *release_list, *release_pages, *release_back;
     lv_obj_t *current[3], *target[3], *temperature_arrow[3], *positions[3], *position_targets[3],
-        *position_arrows[3], *extrusion_temp, *status_label, *time_label, *layer_label, *progress,
-        *percent;
+        *position_arrows[3], *extrusion_temp, *brush_live, *status_label, *time_label, *layer_label,
+        *progress, *percent;
     lv_obj_t *cfs_dots[4];
     char cfs_dot_slots[4][16];
     char route[48], control_tab[24], settings_tab[24], history[80][48];
@@ -98,6 +98,10 @@ lv_obj_t *mesh_icon_button(lv_obj_t *, const char *, const char *, int, int);
 void mesh_fixture(const cJSON *);
 bool mesh_action(const char *);
 bool mesh_control_key(const char *, char *, size_t);
+bool nozzle_brush_active(void);
+void nozzle_brush_view(void);
+void nozzle_brush_refresh(void);
+bool nozzle_brush_action(const char *);
 void platform_test_touch(int, int, bool);
 void platform_touch_config(int, int, bool, bool, bool);
 int display_handoff(const char *path, int framebuffer);
@@ -184,6 +188,7 @@ lv_obj_t *settings_item(lv_obj_t *, int, const SettingsItem *);
 void settings_submenu_pair(lv_obj_t *, int, const SettingsItem *, const SettingsItem *);
 typedef struct {
     const char *label;
+    const char *name; /* shown below a color sample */
     lv_color_t color;
     const char *action;
     bool selected;
@@ -201,6 +206,7 @@ void printer_spools(lv_obj_t *base, const char *unit);
 void printer_spools_reset(void);
 void printer_spools_refresh(void);
 lv_color_t printer_spool_colour(cJSON *slot);
+void color_check(lv_obj_t *parent, int x, int y);
 void view_home(void);
 void views_overlay(void);
 void views_refresh(void);

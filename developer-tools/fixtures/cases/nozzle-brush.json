@@ -1,0 +1,7 @@
+{
+  "description": "Guided nozzle cleaning by hand: the scrubbing step.",
+  "scenario": "brush-brushing",
+  "page": "nozzle_brush",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

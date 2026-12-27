@@ -1,0 +1,7 @@
+{
+  "description": "Motor fault while the bed was moving down.",
+  "scenario": "fault-bed",
+  "page": "home",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

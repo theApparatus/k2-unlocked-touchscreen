@@ -134,6 +134,7 @@ OBJECTS = (
     "idle_timeout",
     "configfile",
     "motor_control",
+    "nozzle_brush",
 )
 
 # The filament catalog is queried separately from live slot telemetry.

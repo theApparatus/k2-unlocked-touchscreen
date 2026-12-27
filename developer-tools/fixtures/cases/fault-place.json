@@ -1,0 +1,7 @@
+{
+  "description": "Motor fault at a known position, drawn on the recovery screen.",
+  "scenario": "fault-place",
+  "page": "home",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

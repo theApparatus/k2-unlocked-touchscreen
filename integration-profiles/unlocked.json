@@ -122,6 +122,9 @@
     "cfs.startup_read": {
       "gcode": "_BOX_SET_RFID_STARTUP_READING ENABLE={enabled:d}"
     },
+    "nozzle.brush": {
+      "gcode": "NOZZLE_BRUSH ACTION={step}"
+    },
     "calibration.home": {
       "gcode": "G28"
     },

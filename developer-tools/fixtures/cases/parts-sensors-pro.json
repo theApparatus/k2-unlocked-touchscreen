@@ -1,0 +1,9 @@
+{
+  "description": "The same on a K2 Pro.",
+  "scenario": "parts-sensors-pro",
+  "page": "parts",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": [
+    "parts:sensors"
+  ]
+}

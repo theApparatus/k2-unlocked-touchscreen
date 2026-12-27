@@ -1,0 +1,7 @@
+{
+  "description": "Motor fault while homing: direction only, no position.",
+  "scenario": "fault-homing",
+  "page": "home",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

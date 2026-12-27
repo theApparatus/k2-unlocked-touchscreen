@@ -1,0 +1,9 @@
+{
+  "description": "Where the sensors are and what they read, on a K2 Plus.",
+  "scenario": "parts-sensors",
+  "page": "parts",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": [
+    "parts:sensors"
+  ]
+}

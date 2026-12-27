@@ -26,6 +26,23 @@ class MessageControllerTests(unittest.TestCase):
         self.assertEqual(messages.notices, [])
         self.assertEqual(len(messages.events), 2)
 
+    def test_long_error_keeps_the_lines_klipper_sends_before_it(self):
+        messages = MessageController()
+        text = "Stopped: the X motor could not keep up.\nWhere: back left.\n1. Look for plastic."
+        block = "// " + text.replace("\n", "\n// ")
+        first = "!! Stopped: the X motor could not keep up."
+        self.assertIsNone(messages.error_text(block))
+        self.assertEqual(messages.error_text(first), text)
+        # Only the block directly before the error belongs to it.
+        self.assertEqual(messages.error_text(first), first[3:])
+        for before in ("// Stopped: the X motor could not keep up.", "// Other\n// lines",
+                       "// Stopped: the X motor could not keep up. Again\n// lines", "ok", None):
+            with self.subTest(before=before):
+                self.assertIsNone(messages.error_text(before))
+                self.assertEqual(messages.error_text(first), first[3:])
+        messages.error_text("// \n// lines")
+        self.assertEqual(messages.error_text("!! "), "")
+
     def test_conditions_define_actions_and_clearing(self):
         messages = MessageController()
         status = {"bed_inspection": {"blocked": True},

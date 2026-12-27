@@ -24,7 +24,7 @@ file(GLOB UI_FONTS CONFIGURE_DEPENDS "${SCREEN_ROOT}/assets/generated/font_*.c")
 if(NOT UI_FONTS)
  message(FATAL_ERROR "Run touchscreen/developer-tools/build_assets.py first (see README)")
 endif()
-add_executable(k2-unlocked-screen ${SCREEN_ROOT}/src/main.c ${SCREEN_ROOT}/src/platform.c ${SCREEN_ROOT}/src/display_handoff.c ${SCREEN_ROOT}/src/json.c ${SCREEN_ROOT}/src/view_inputs.c ${SCREEN_ROOT}/src/ui.c ${SCREEN_ROOT}/src/presentation_policy.c ${SCREEN_ROOT}/src/status_screen.c ${SCREEN_ROOT}/src/views.c ${SCREEN_ROOT}/features/cartographer-toggle/cartographer_toggle.c ${SCREEN_ROOT}/features/first_run/screens.c ${SCREEN_ROOT}/src/mesh.c ${SCREEN_ROOT}/src/printer_art.c ${cjson_SOURCE_DIR}/cJSON.c ${UI_FONTS})
+add_executable(k2-unlocked-screen ${SCREEN_ROOT}/src/main.c ${SCREEN_ROOT}/src/platform.c ${SCREEN_ROOT}/src/display_handoff.c ${SCREEN_ROOT}/src/json.c ${SCREEN_ROOT}/src/view_inputs.c ${SCREEN_ROOT}/src/ui.c ${SCREEN_ROOT}/src/presentation_policy.c ${SCREEN_ROOT}/src/status_screen.c ${SCREEN_ROOT}/src/views.c ${SCREEN_ROOT}/features/cartographer-toggle/cartographer_toggle.c ${SCREEN_ROOT}/features/first_run/screens.c ${SCREEN_ROOT}/src/mesh.c ${SCREEN_ROOT}/src/location.c ${SCREEN_ROOT}/src/parts.c ${SCREEN_ROOT}/src/print_head.c ${SCREEN_ROOT}/src/brush_picture.c ${SCREEN_ROOT}/src/nozzle_brush.c ${SCREEN_ROOT}/src/printer_art.c ${cjson_SOURCE_DIR}/cJSON.c ${UI_FONTS})
 target_include_directories(k2-unlocked-screen PRIVATE ${SCREEN_ROOT}/src ${cjson_SOURCE_DIR})
 target_link_libraries(k2-unlocked-screen PRIVATE lvgl m pthread)
 target_compile_options(k2-unlocked-screen PRIVATE -Wall -Wextra -Wformat=2 -Werror=implicit-function-declaration)
@@ -52,6 +52,8 @@ endif()
 install(TARGETS k2-unlocked-screen RUNTIME DESTINATION bin)
 install(DIRECTORY ${SCREEN_ROOT}/assets/generated/ DESTINATION share/k2-unlocked-screen/assets PATTERN "*.c" EXCLUDE)
 install(DIRECTORY ${SCREEN_ROOT}/backend/ DESTINATION share/k2-unlocked-screen/backend PATTERN "__pycache__" EXCLUDE)
+
+target_sources(k2-unlocked-screen PRIVATE ${SCREEN_ROOT}/src/color_names.c)
 
 # The wizard is native UI; synthetic interactions remain desktop-only.
 option(SCREEN_BED_SCREW_ADJUST "Include experimental bed screw adjustment" OFF)

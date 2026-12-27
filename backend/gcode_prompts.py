@@ -24,7 +24,11 @@ class GcodePrompts:
                     "label": label[:80], "script": script, "style": style[:32]
                 })
         elif command == "prompt_show":
-            if self.pending:
+            # The nozzle cleaning page already shows these steps itself.
+            own_page = self.pending and any(
+                button["script"].startswith("NOZZLE_BRUSH ")
+                for button in self.pending["buttons"])
+            if self.pending and not own_page:
                 self.generation += 1
                 self.pending["id"] = self.generation
                 self.current = self.pending

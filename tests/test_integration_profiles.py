@@ -353,6 +353,34 @@ class Profiles(unittest.TestCase):
                     client.filament(mr, "rfid_refresh", {"slot": "1A"}, status=status)
                 self.assertEqual(str(raised.exception), expected)
 
+    def test_release_works_while_the_cfs_is_offline(self):
+        client = Unlocked()
+        box = {"loaded_slot": 0, "boxes": [{"online": False, "slots": [0]}]}
+        api = {"backend_ready": False, "capabilities": {"operations": ["unload", "release"]}}
+        status = client.status({"box": box, "box_api": api}, {})
+        self.assertTrue(status["k2_cfs"]["release_supported"])
+        self.assertFalse(status["k2_cfs"]["cut_unfinished"])
+        cut = client.status({"box": dict(box, cut_unfinished=True), "box_api": api}, {})
+        self.assertTrue(cut["k2_cfs"]["cut_unfinished"])
+        info = dict(api, ok=True, api_version=1, next_request_id="session:1", topology="current")
+        done = {"terminal": True, "state": "succeeded", "result": {"message": "Pull gently."}}
+        mr = mock.Mock()
+        mr.request.side_effect = [info, {"ok": True, "api_version": 1, "operation": done}]
+        result = client.filament(mr, "release", {}, status=dict(status, box=box))
+        self.assertEqual(result["result"]["message"], "Pull gently.")
+        request = mr.request.call_args.args[1]["request"]
+        self.assertEqual((request["operation"], request["slot"]), ("release", "loaded"))
+        self.assertNotIn("cfs_only", request)
+        mr.request.side_effect = [info, {"ok": True, "api_version": 1, "operation": done}]
+        client.filament(mr, "release_rest", {}, status=dict(status, box=box))
+        request = mr.request.call_args.args[1]["request"]
+        self.assertEqual((request["operation"], request["cfs_only"]), ("release", True))
+
+        info["capabilities"] = {"operations": ["unload"]}
+        mr.request.side_effect = [info]
+        with self.assertRaisesRegex(ValueError, "does not support"):
+            client.filament(mr, "release", {}, status=dict(status, box=box))
+
     def test_native_errors_unknown_version_and_lost_response_never_fall_back(self):
         client=Unlocked()
         for response in ({'ok':False,'api_version':1,'error':{'message':'stale topology'}},{'ok':True,'api_version':2}):

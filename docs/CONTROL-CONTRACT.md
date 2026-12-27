@@ -25,8 +25,8 @@ There is no worker-pool framework, subclass hierarchy, or hidden deferred jog qu
 | XY/Z jog or absolute position | Motion |
 | Motors on/off | Motion and filament |
 | Manual extrusion | Motion, filament and nozzle |
-| Homing, CFS load/unload | Motion, filament, nozzle and part fan |
-| Calibration | Motion, filament, all heaters and controllable fans |
+| Homing, CFS load/unload/release | Motion, filament, nozzle and part fan |
+| Calibration, start of nozzle cleaning by hand | Motion, filament, all heaters and controllable fans |
 | Start print | Motion, filament, heaters, part fan, metadata and `file:<path>` |
 | Save configuration | All mutable controls |
 | Temperature or fan | Only the selected heater/channel |
@@ -143,10 +143,15 @@ exercise UI and service rejection tests when changing this rule. If the slicer
 omits its material type, manual mapping remains available without claiming a
 verified match.
 
-The picker header states Select filament: <material>. Incompatible rows stay
+The picker header states Select filament: <color name> <material>. Incompatible rows stay
 visible but are muted and cannot be selected; repeated warning labels are omitted. A stale mapping shows a red border and Material mismatch;
 Start print remains disabled. The service revalidates against fresh slot data
 before sending any G-code. There is no override dialog or silent material fallback.
+
+Color is advisory. `color_compare()` in `src/color_names.c` marks a row with a
+check for a match, or a warning triangle and Different color for a clear mismatch.
+Shades in between, and missing or unreadable colors, show the plain arrow. Start
+print stays available in every case, and the comparison never changes a suggestion.
 
 Files has separate Print Files and Timelapses tabs. Timelapses lists finalized
 MP4/MKV files from Moonraker’s published timelapse root. The recorder writes

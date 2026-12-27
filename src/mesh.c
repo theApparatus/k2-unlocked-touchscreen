@@ -2,6 +2,7 @@
 /* Bed mesh inspection and profile controls.
  * Layout reference: HelixScreen's visualization / current mesh / profiles cards.
  * This is an independent LVGL 8 implementation, not copied HelixScreen code. */
+#include "location.h"
 #include "screen.h"
 #include <math.h>
 #include <stdio.h>
@@ -16,6 +17,7 @@ static char preview_profile[128];
 static cJSON *preview_mesh;
 static lv_img_dsc_t *front_text;
 static int profile_scroll;
+static int bump_row = -1, bump_col; /* Labelled in the drawing; -1 when there is none. */
 static void remember_profile_scroll(lv_event_t *event) {
     profile_scroll = lv_obj_get_scroll_y(lv_event_get_target(event));
 }
@@ -66,10 +68,12 @@ static bool matrix_limits(cJSON *value, double *low, double *high, int *rows, in
 static bool limits(double *low, double *high, int *rows, int *cols) {
     return matrix_limits(matrix(), low, high, rows, cols);
 }
+/* Blue is low and yellow is high. The scale also brightens steadily, so it can be
+ * read without telling the hues apart. */
 static lv_color_t height_color(double t) {
     t = fmin(1, fmax(0, t));
-    return t < .5 ? lv_color_mix(rgb(0x66bcaa), rgb(0x559ddd), (uint8_t)(t * 510))
-                  : lv_color_mix(rgb(0xe28877), rgb(0x66bcaa), (uint8_t)((t - .5) * 510));
+    return t < .5 ? lv_color_mix(rgb(0x8fa9b5), rgb(0x2f62b5), (uint8_t)(t * 510))
+                  : lv_color_mix(rgb(0xffd95e), rgb(0x8fa9b5), (uint8_t)((t - .5) * 510));
 }
 typedef struct {
     int r, c;
@@ -183,6 +187,91 @@ static void position_front(lv_obj_t *plot, const cJSON *data) {
     lv_obj_set_pos(label, cx - 26, cy - 10);
     lv_img_set_angle(label, (int)(angle * 1800 / 3.141592653589793));
 }
+static bool overlaps(const lv_area_t *a, const lv_area_t *b) {
+    return a->x1 <= b->x2 && b->x1 <= a->x2 && a->y1 <= b->y2 && b->y1 <= a->y2;
+}
+/* Label one extreme, trying places around the point until the label is inside the
+ * plot and clear of the areas already used. */
+static void draw_extreme(lv_draw_ctx_t *ctx, const lv_area_t *plot, lv_point_t point,
+                         const char *caption, bool above, lv_area_t *used, int *count) {
+    lv_point_t size;
+    lv_txt_get_size(&size, caption, &font_ui_15, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int w = size.x + 16, h = size.y + 8, side = w / 2 + 24, up = above ? -1 : 1;
+    const lv_point_t offsets[] = {{0, 40 * up},    {side, 26 * up},  {-side, 26 * up},
+                                  {0, -40 * up},   {side, -26 * up}, {-side, -26 * up},
+                                  {side + 20, 0},  {-side - 20, 0},  {0, 70 * up},
+                                  {side, 60 * up}, {-side, 60 * up}, {0, -70 * up}};
+    lv_area_t label = {0};
+    bool found = false;
+    /* The second time round, slide labels at the side edges back into the plot. */
+    const unsigned places = sizeof(offsets) / sizeof(offsets[0]);
+    for (unsigned n = 0; n < 2 * places && !found; n++) {
+        const unsigned i = n % places;
+        label.x1 = point.x + offsets[i].x - w / 2;
+        if (n >= places)
+            label.x1 = LV_CLAMP(plot->x1, label.x1, plot->x2 - w + 1);
+        label.y1 = point.y + offsets[i].y - h / 2;
+        label.x2 = label.x1 + w - 1;
+        label.y2 = label.y1 + h - 1;
+        found = _lv_area_is_in(&label, plot, 0);
+        for (int k = 0; k < *count; k++)
+            found &= !overlaps(&label, &used[k]);
+    }
+    lv_draw_rect_dsc_t shape;
+    lv_draw_rect_dsc_init(&shape);
+    shape.bg_color = rgb(0xf0f3f7);
+    shape.border_color = rgb(0x07090c);
+    shape.border_width = 1;
+    shape.radius = LV_RADIUS_CIRCLE;
+    if (found) {
+        lv_point_t end = {LV_CLAMP(label.x1 + 8, point.x, label.x2 - 8),
+                          LV_CLAMP(label.y1, point.y, label.y2)};
+        lv_draw_line_dsc_t line;
+        lv_draw_line_dsc_init(&line);
+        line.color = shape.bg_color;
+        line.width = 2;
+        lv_draw_line(ctx, &line, &point, &end);
+    }
+    lv_area_t dot = {point.x - 5, point.y - 5, point.x + 5, point.y + 5};
+    lv_draw_rect(ctx, &shape, &dot);
+    if (!found)
+        return; /* The dot, legend and Min / max values still show it. */
+    shape.bg_color = rgb(0x07090c);
+    shape.border_color = rgb(0x343e4b);
+    shape.radius = 8;
+    lv_draw_rect(ctx, &shape, &label);
+    lv_draw_label_dsc_t words;
+    lv_draw_label_dsc_init(&words);
+    words.font = &font_ui_15;
+    words.color = rgb(0xf0f3f7);
+    words.align = LV_TEXT_ALIGN_CENTER;
+    lv_area_t inside = {label.x1, label.y1 + 4, label.x2, label.y2};
+    lv_draw_label(ctx, &words, &inside, caption, NULL);
+    used[(*count)++] = label;
+}
+static void draw_extremes(lv_draw_ctx_t *ctx, lv_obj_t *plot, lv_point_t low_point,
+                          lv_point_t high_point, const lv_point_t *bump, double low, double high) {
+    lv_area_t area, used[8];
+    int count = 0;
+    lv_obj_get_coords(plot, &area);
+    if (lv_obj_get_child_cnt(plot)) {
+        /* The Front marker is a rotated image; allow for its slope. */
+        lv_obj_get_coords(lv_obj_get_child(plot, 0), &used[count]);
+        lv_area_increase(&used[count++], 0, 8);
+    }
+    used[count++] = (lv_area_t){low_point.x - 6, low_point.y - 6, low_point.x + 6, low_point.y + 6};
+    used[count++] =
+        (lv_area_t){high_point.x - 6, high_point.y - 6, high_point.x + 6, high_point.y + 6};
+    if (bump)
+        used[count++] = (lv_area_t){bump->x - 6, bump->y - 6, bump->x + 6, bump->y + 6};
+    char caption[40];
+    snprintf(caption, sizeof(caption), "High %+.3f", high);
+    draw_extreme(ctx, &area, high_point, caption, true, used, &count);
+    snprintf(caption, sizeof(caption), "Low %+.3f", low);
+    draw_extreme(ctx, &area, low_point, caption, false, used, &count);
+    if (bump)
+        draw_extreme(ctx, &area, *bump, "Bump", true, used, &count);
+}
 static void draw_mesh(lv_event_t *e) {
     lv_obj_t *plot = lv_event_get_target(e);
     lv_event_code_t code = lv_event_get_code(e);
@@ -238,6 +327,8 @@ static void draw_mesh(lv_event_t *e) {
     double values[MESH_LIMIT][MESH_LIMIT];
     Cell cells[(MESH_LIMIT - 1) * (MESH_LIMIT - 1)];
     int count = 0;
+    lv_point_t low_point = {0}, high_point = {0};
+    bool low_found = false, high_found = false;
     for (int r = 0; r < rows; r++) {
         for (int c = 0; c < cols; c++) {
             double value = cJSON_GetArrayItem(cJSON_GetArrayItem(values_matrix, r), c)->valuedouble;
@@ -248,6 +339,14 @@ static void draw_mesh(lv_event_t *e) {
             points[r][c].x = area.x1 + w / 2 + projected.x;
             points[r][c].y = area.y1 + h * .52 + projected.y;
             values[r][c] = high == low ? .5 : (value - low) / span;
+            if (value == low && !low_found) {
+                low_point = points[r][c];
+                low_found = true;
+            }
+            if (value == high && !high_found) {
+                high_point = points[r][c];
+                high_found = true;
+            }
             if (r < rows - 1 && c < cols - 1)
                 cells[count++] = (Cell){r, c, x * sin(yaw) - y * cos(yaw)};
         }
@@ -271,6 +370,14 @@ static void draw_mesh(lv_event_t *e) {
         draw_cell(ctx, &face, corners);
         for (int n = 0; n < 4; n++)
             lv_draw_line(ctx, &line, &corners[n], &corners[(n + 1) % 4]);
+    }
+    if (high > low && lv_obj_has_flag(plot, LV_OBJ_FLAG_USER_1)) {
+        const lv_point_t *bump = bump_row >= 0 && bump_row < rows && bump_col < cols
+                                     ? &points[bump_row][bump_col]
+                                     : NULL;
+        if (bump && bump->x == high_point.x && bump->y == high_point.y)
+            bump = NULL; /* The High label already marks it. */
+        draw_extremes(ctx, plot, low_point, high_point, bump, low, high);
     }
 }
 /* This mesh viewer owns its plot and orientation marker. */
@@ -319,11 +426,12 @@ void mesh_height_legend(lv_obj_t *parent, double low, double high, int x, int y,
         lv_obj_set_style_border_width(part, 0, 0);
         lv_obj_set_style_radius(part, 0, 0);
     }
+    bool words = width >= 180; /* The narrow bed screw legend only fits the values. */
     char value[40];
-    snprintf(value, sizeof(value), "%.3f mm", low);
-    text(parent, value, x, y + 18, width / 2, &font_ui_12, true);
-    snprintf(value, sizeof(value), "%.3f mm", high);
-    lv_obj_t *v = text(parent, value, x + width / 2, y + 18, width / 2, &font_ui_12, true);
+    snprintf(value, sizeof(value), "%s%.3f mm", words ? "Low " : "", low);
+    text(parent, value, x, y + 18, width / 2, &font_ui_13, true);
+    snprintf(value, sizeof(value), "%s%.3f mm", words ? "High " : "", high);
+    lv_obj_t *v = text(parent, value, x + width / 2, y + 18, width / 2, &font_ui_13, true);
     lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
 }
 lv_obj_t *mesh_icon_button(lv_obj_t *parent, const char *name, const char *action, int x, int y) {
@@ -338,6 +446,66 @@ lv_obj_t *mesh_icon_button(lv_obj_t *parent, const char *name, const char *actio
         for (unsigned i = 0; i < lv_obj_get_child_cnt(control); i++)
             lv_obj_set_style_img_recolor(lv_obj_get_child(control, i), rgb(0xffffff), 0);
     return control;
+}
+/* Find the point that stands furthest above its neighbours, by the driver's rule for
+ * a motor fault that may come from a raised plate. On a tilted bed this is not always
+ * the highest point, so it is called a bump, as in the driver's message. */
+static double find_bump(cJSON *heights) {
+    double low, high, best = .5; /* mm */
+    int rows, cols;
+    bump_row = -1;
+    if (!matrix_limits(heights, &low, &high, &rows, &cols) || rows < 3 || cols < 3)
+        return 0;
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            const int around[][2] = {{r - 1, c}, {r + 1, c}, {r, c - 1}, {r, c + 1}};
+            double near[4];
+            int count = 0;
+            for (int i = 0; i < 4; i++) {
+                int a = around[i][0], b = around[i][1];
+                if (a < 0 || a >= rows || b < 0 || b >= cols)
+                    continue;
+                double value = cJSON_GetArrayItem(cJSON_GetArrayItem(heights, a), b)->valuedouble;
+                int at = count++;
+                for (; at && near[at - 1] > value; at--)
+                    near[at] = near[at - 1];
+                near[at] = value;
+            }
+            double rise = cJSON_GetArrayItem(cJSON_GetArrayItem(heights, r), c)->valuedouble -
+                          near[count / 2];
+            if (rise > best) {
+                best = rise;
+                bump_row = r;
+                bump_col = c;
+            }
+        }
+    }
+    return best;
+}
+static void bump_button(const cJSON *data) {
+    cJSON *heights = jget(data, "probed_matrix");
+    double rise = find_bump(heights);
+    if (bump_row < 0)
+        return;
+    int rows = cJSON_GetArraySize(heights),
+        cols = cJSON_GetArraySize(cJSON_GetArrayItem(heights, 0));
+    double x0 = jnum(data, "mesh_min.0", 0), y0 = jnum(data, "mesh_min.1", 0);
+    double x = x0 + bump_col * (jnum(data, "mesh_max.0", 0) - x0) / (cols - 1);
+    double y = y0 + bump_row * (jnum(data, "mesh_max.1", 0) - y0) / (rows - 1);
+    char words[160];
+    snprintf(words, sizeof(words),
+             "%.1f mm bump: %s (about X%.0f Y%.0f). Look for plastic or a raised plate.", rise,
+             location_name(x, y), x, y);
+    cJSON *place = cJSON_CreateObject();
+    cJSON_AddStringToObject(place, "where", words);
+    cJSON_AddItemToObject(place, "position", cJSON_CreateDoubleArray((double[]){x, y}, 2));
+    /* Beside Probe, so it cannot cover the mesh or its labels at any rotation. */
+    lv_obj_t *control = location_button(app.content, "Show bump", place, 304, 15, 154, 56);
+    if (control) { /* the same as Probe */
+        lv_obj_set_y(control, 15);
+        lv_obj_set_height(control, 56);
+    }
+    cJSON_Delete(place);
 }
 static bool measuring(void) {
     cJSON *op;
@@ -408,12 +576,14 @@ void mesh_view(void) {
     lv_obj_set_height(measure, 56);
     lv_obj_t *surface = card(0, 88, 402, 378);
     if (valid) {
-        mesh_front_surface(surface, preview_mesh, 6, 8, 390, 270);
+        lv_obj_t *plot = mesh_front_surface(surface, preview_mesh, 6, 8, 390, 270);
+        lv_obj_add_flag(plot, LV_OBJ_FLAG_USER_1); /* label the highest and lowest points */
         mesh_front_axes(surface, 0, 294, 80, 80);
         center(text(surface, *preview_profile ? "Preview · drag to rotate" : "Drag to rotate", 6,
                     292, 390, &font_ui_15, true));
         mesh_height_legend(surface, low, high, 112, 322, 196);
         mesh_icon_button(surface, "maximize", "mesh_reset", 332, 310);
+        bump_button(preview_mesh ? preview_mesh : J("status.bed_mesh"));
     } else
         center(text(surface, "No mesh loaded", 12, 163, 378, &font_ui_24, true));
     lv_obj_t *info = card(414, 88, 260, 150);
@@ -504,8 +674,11 @@ void mesh_view(void) {
         lv_obj_t *load = button_fixed(row, "", 128, 0, 52, 64, active ? NULL : action, false);
         lv_obj_set_style_bg_opa(load, 0, 0);
         lv_obj_set_style_border_width(load, 0, 0);
-        icon(load, active ? "check" : "circle-arrow-up", 12, 18, 28,
-             active ? rgb(0x66bcaa) : rgb(0xf0f3f7));
+        if (active) {
+            lv_obj_set_style_opa(load, LV_OPA_COVER, 0);
+            center(text(load, "Loaded", 0, 24, 52, &font_ui_14, false));
+        } else
+            icon(load, "circle-arrow-up", 12, 18, 28, rgb(0xf0f3f7));
         snprintf(action, sizeof(action), "mesh:delete:%d", index);
         lv_obj_t *remove = button_fixed(row, "icon:trash-2", 180, 0, 52, 64, action, false);
         lv_obj_set_style_bg_opa(remove, 0, 0);

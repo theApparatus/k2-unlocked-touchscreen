@@ -1,0 +1,7 @@
+{
+  "description": "Mesh with one high point, offered as Show me where.",
+  "scenario": "mesh-bump",
+  "page": "mesh",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

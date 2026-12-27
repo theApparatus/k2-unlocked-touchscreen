@@ -1,0 +1,7 @@
+{
+  "description": "Four dark spools that are hard to tell apart by color alone.",
+  "scenario": "similar-spools",
+  "page": "filament",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}

@@ -14,6 +14,7 @@ class MessageController:
         self.notices = []
         self.history_id = 0
         self.prompts = GcodePrompts()
+        self.last_response = None
 
     @staticmethod
     def retained(records):
@@ -67,6 +68,20 @@ class MessageController:
 
     def clear_filament_slot(self, slot):
         self.notices = [item for item in self.notices if item.get("filament_slot") != slot]
+
+    def error_text(self, response):
+        """Return the full text of a Klipper error response, or None.
+
+        Klipper sends a longer error as one block of "//" lines, then repeats only
+        its first line after "!!". Join them, or the steps to fix it would be lost.
+        """
+        previous, self.last_response = self.last_response, response
+        if not isinstance(response, str) or not response.startswith("!!"):
+            return None
+        first = response[2:].strip()
+        if first and isinstance(previous, str) and previous.startswith("// " + first + "\n"):
+            return "\n".join(line[2:].strip() for line in previous.split("\n"))
+        return first
 
     def response_line(self, line, status):
         previous = self.prompts.current

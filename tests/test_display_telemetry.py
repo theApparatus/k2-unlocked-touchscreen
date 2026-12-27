@@ -20,6 +20,19 @@ class DisplayTelemetry(unittest.TestCase):
             self.s.stream_message({'method': 'notify_status_update', 'params': [status, when]})
 
 
+    def test_motor_fault_place_survives_the_shutdown_resubscription(self):
+        place = {'where': 'Where: back left (about X12 Y245).', 'position': [12, 245, 20]}
+        self.s.settings = {'stepper_x': {'position_max': 302}}
+        with self.assertRaises(EOFError):
+            self.s.stream_message({'method': 'notify_klippy_shutdown'})
+        status = copy.deepcopy(self.state)
+        status['webhooks'] = {'state': 'shutdown', 'state_message': place['where']}
+        status['motor_control'] = {'motor_ready': False, 'last_fault': place}
+        self.s.stream_message({'id': 1, 'result': {'status': status, 'eventtime': 200}})
+        shown = self.s.snapshot()
+        self.assertEqual(shown['status']['motor_control']['last_fault'], place)
+        self.assertEqual(shown['settings']['stepper_x']['position_max'], 302)
+
     def test_move_waits_for_new_baseline_then_uses_fresh_offset_and_coordinates(self):
         self.s.submit({'action': 'view', 'page': 'move'})
         self.assertNotIn('gcode_move', self.s.status)

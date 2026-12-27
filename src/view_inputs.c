@@ -6,7 +6,7 @@
 
 typedef struct {
     const char *routes;
-    const char *inputs[13];
+    const char *inputs[14];
 } ViewSpec;
 static const ViewSpec views[] = {
     {"home",
@@ -17,6 +17,7 @@ static const ViewSpec views[] = {
     {"bed_screw", {"bed_screws", "cartographer"}},
     {"mesh", {"status.bed_mesh", "operations", "availability.calibrate"}},
     {"heat", {"settings"}},
+    {"parts", {"parts", "part_states"}},
     {"fans",
      {"settings", "status.fan", "status.fan_generic auxiliary_fan",
       "status.fan_generic exhaust_fan"}},
@@ -29,12 +30,13 @@ static const ViewSpec views[] = {
     {"file", {"metadata", "file", "file_read", "platform.file_thumbnail", "slots", "settings"}},
     {"refill_sequence", {"refill", "slots"}},
     {"settings|display|timers|refill",
-     {"prefs", "refill", "settings", "cfs_units", "status.k2_cfs.fitted", "platform.timelapse"}},
+     {"prefs", "refill", "settings", "cfs_units", "status.k2_cfs.fitted", "platform.timelapse",
+      "status.k2_cfs.release_supported"}},
     {"cartographer",
      {"cartographer", "availability.cartographer", "hardware_stage", "micro_swiss.tuning"}},
     {"hardware",
      {"cartographer", "dxc2", "micro_swiss", "availability.dxc2", "availability.micro_swiss",
-      "hardware_stage", "micro_swiss.tuning"}},
+      "hardware_stage", "micro_swiss.tuning", "status.k2_cfs.release_supported"}},
     {"first_run",
      {"wifi.networks", "wifi.wpa_state", "platform.printer_image", "hardware_draft", "cartographer",
       "dxc2", "micro_swiss", "first_run.z_align", "software_controls"}},
@@ -58,7 +60,9 @@ static const ViewSpec views[] = {
       "status.print_stats.state", "status.k2_cfs.change_pending", "status.idle_timeout.state",
       "bed_screws.active"}},
     {"timezone", {"platform.timezone", "timezone_presets"}},
-    {"calibration", {"settings", "bed_screws.enabled", "platform.model"}},
+    {"calibration",
+     {"settings", "bed_screws.enabled", "platform.model", "status.nozzle_brush.stage"}},
+    {"nozzle_brush", {"status.nozzle_brush.stage", "status.nozzle_brush.message"}},
     {"history|errors", {"events", "operations"}},
     {"tune",
      {"status.gcode_move.speed_factor", "status.gcode_move.extrude_factor",

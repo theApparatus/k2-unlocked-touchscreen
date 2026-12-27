@@ -1171,6 +1171,74 @@ class ServiceTests(unittest.TestCase):
             self.s.submit({"action": "home"})
             self.assertEqual(self.s.operation["label"], "Homing")
 
+    def test_release_shows_the_report_and_failed_unload_offers_it(self):
+        self.s.status.setdefault("k2_cfs", {})["release_supported"] = True
+        report = {"result": {"message": "Unplug the tube."}}
+        with mock.patch.object(self.s, "filament_action", return_value=report) as run:
+            with self.assertRaisesRegex(ValueError, "Confirm"):
+                self.s.execute({"action": "release"})
+            run.assert_not_called()
+            self.s.run_operation({"action": "release", "confirm": True}, 1)
+        self.assertEqual(self.s.notices[-1]["detail"], "Unplug the tube.")
+        self.assertFalse(self.s.notices[-1]["fault"])
+        for supported in (True, False):
+            self.s.status["k2_cfs"]["release_supported"] = supported
+            with mock.patch.object(self.s, "execute", side_effect=RuntimeError("No %s" % supported)):
+                self.s.run_operation({"action": "unload"}, 2)
+            self.assertEqual(self.s.notices[-1]["title"], "Unloading filament failed")
+            self.assertEqual(self.s.notices[-1]["silent"], not supported)
+        self.assertTrue(self.s.snapshot()["unload_failed"])
+        with mock.patch.object(self.s, "execute"):
+            self.s.run_operation({"action": "release"}, 3)
+            self.assertTrue(self.s.snapshot()["unload_failed"])
+            self.s.run_operation({"action": "load"}, 4)
+        self.assertFalse(self.s.snapshot()["unload_failed"])
+
+    def test_an_unfinished_cut_counts_as_a_failed_unload(self):
+        for unfinished in (False, True):
+            self.s.status["k2_cfs"] = {"cut_unfinished": unfinished}
+            self.assertIs(self.s.snapshot()["unload_failed"], unfinished)
+
+    def test_the_cfs_pulls_the_rest_after_the_printhead_clears(self):
+        report = {"message": "Held.\n1. Pull it out.\n2. Then use Unload.\n3. Load again.",
+                  "pull_by_hand": True}
+        # Loose filament uncovers the sensor for a moment first.
+        readings = iter([True, False, True] + [False] * 20)
+        now = [0.0]
+
+        def sleep(seconds):
+            now[0] += seconds
+            self.s.status["filament_switch_sensor filament_sensor"] = {
+                "filament_detected": next(readings)}
+
+        self.s.connected = True
+        clock = mock.Mock(monotonic=lambda: now[0], sleep=sleep, time=lambda: 0.0)
+        with mock.patch("service.threading.Thread") as thread:
+            self.s.release_finished(report)
+        notice = self.s.notices[-1]
+        self.assertEqual(notice["detail"].count("\n"), 2)
+        self.assertIn("by itself", notice["detail"])
+        self.assertEqual(thread.call_args.kwargs["args"], (notice["id"],))
+        with mock.patch("service.time", clock), mock.patch.object(self.s, "submit") as submit:
+            self.s.watch_release(notice["id"])
+            submit.assert_called_once_with({"action": "release_rest"})
+            self.assertGreater(now[0], 2.5)
+            # Closing the message ends the watch.
+            submit.reset_mock()
+            self.s.messages.acknowledge(notice["id"])
+            readings = iter([False] * 20)
+            self.s.watch_release(notice["id"])
+            submit.assert_not_called()
+
+    def test_pulling_the_rest_withdraws_the_message(self):
+        with mock.patch("service.threading.Thread"):
+            self.s.release_finished({"message": "Held.\n1. Pull.", "pull_by_hand": True})
+        report = {"result": {"message": "Clear.", "pull_by_hand": False}}
+        with mock.patch.object(self.s, "filament_action", return_value=report):
+            self.s.run_operation({"action": "release_rest"}, 5)
+        self.assertEqual([n["detail"] for n in self.s.notices][-1:], ["Clear."])
+        self.assertFalse(any(n.get("release_rest") for n in self.s.notices))
+
     def test_shutdown_can_restart_but_cannot_move(self):
         self.state["webhooks"]["state"] = "shutdown"
         with self.assertRaises(RuntimeError):

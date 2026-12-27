@@ -1,0 +1,7 @@
+{
+  "description": "The same on a K2 Pro.",
+  "scenario": "parts-fans-pro",
+  "page": "parts",
+  "printer_image": "assets/demo-printer-combo.png",
+  "actions": []
+}
