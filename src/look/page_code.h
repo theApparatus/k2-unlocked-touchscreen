@@ -68,7 +68,8 @@ static void home_printer(void) {
         snprintf(source, sizeof(source), "A:%s", path);
         lv_obj_t *mask = lv_img_create(app.content);
         lv_img_set_src(mask, source);
-        lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0), lv_obj_get_style_y(base, 0));
+        /* The masks are cut to the window of the CFS: WINDOW in assets/look/build.py. */
+        lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0) + 48, lv_obj_get_style_y(base, 0) + 38);
         /* A spool without a label is plain gray, an empty place is dark. */
         lv_color_t shade = !known || !jbool(record, "loaded", false) ? lv_color_hex(LOOK_BACK)
                            : *jstr(record, "color", "")              ? printer_spool_colour(record)

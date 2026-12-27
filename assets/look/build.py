@@ -58,12 +58,25 @@ def font(tool, face, size, name, out, *glyphs):
                     "-o", str(out / f"{name}.c")], check=True)
 
 
+WINDOW = (48, 38, 200, 92)
+
+
 def printer(out):
-    """The drawing of the printer, with and without a CFS, and one mask for each spool. All have the same
-    size, so the masks go on top at the same position."""
+    """The drawing of the printer, with and without a CFS, and one mask for each spool. The masks are cut
+    to the window of the CFS, because empty pixels cost drawing time too. page_code.h knows where it is."""
+    from PIL import Image
+
     for drawing in sorted((HERE / "printer").glob("*.svg")):
         subprocess.run(["rsvg-convert", "-w", "267", "-h", "400", str(drawing),
                         "-o", str(out / f"{drawing.stem}.png")], check=True)
+        if "spool" in drawing.stem:
+            path = out / f"{drawing.stem}.png"
+            with Image.open(path) as image:
+                mask = image.convert("RGBA")
+            left, top, right, bottom = mask.getchannel("A").getbbox()
+            if left < WINDOW[0] or top < WINDOW[1] or right > WINDOW[2] or bottom > WINDOW[3]:
+                raise SystemExit(f"{path.name} reaches out of the window of the CFS")
+            mask.crop(WINDOW).save(path)
 
 
 def gray_pictures(out):
