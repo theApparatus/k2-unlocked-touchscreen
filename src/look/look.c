@@ -16,77 +16,54 @@ static bool starts(const char *text, const char *start) {
     return !strncmp(text, start, strlen(start));
 }
 
-/* The finish: what each named shade looks like. */
+/* How strongly surfaces are shaded from top to bottom: 0 is flat. */
+enum { GRADIENT = 50 };
+/* The light line along the top edge of every surface, 0 to 255. */
+enum { TOP_EDGE = 28 };
+
+/* A surface and its shades at full strength. */
 typedef struct {
-    unsigned back, panel, panel_top, panel_end, tile, tile_top, tile_end, track, off, gray, icon,
-        light, accent, accent_top, accent_end;
-    int edge;
-    bool open; /* Only what can be tapped has a box. */
-} Finish;
-static const Finish finishes[] = {
-    {LOOK_BACK, LOOK_PANEL, LOOK_PANEL, LOOK_PANEL, LOOK_TILE, LOOK_TILE, LOOK_TILE, LOOK_TRACK,
-     LOOK_OFF, LOOK_GRAY, LOOK_GRAY, LOOK_LIGHT, LOOK_SAND, LOOK_SAND, LOOK_SAND, 0, false},
-    {0x050607, 0x1c2024, 0x262b30, 0x171a1d, 0x3b434b, 0x475059, 0x333a41, 0x32383f, 0x6b737b,
-     0xb6bdc4, 0xe4e8ec, 0xffffff, 0x63bcff, 0x7ccaff, 0x4fadf5, 34, false},
-    {0x050913, 0x16213a, 0x1d2b4b, 0x111a2f, 0x2e4068, 0x384d7b, 0x273759, 0x293858, 0x64738f,
-     0xaebbd4, 0xe0e9fa, 0xffffff, 0xf4f8ff, 0xffffff, 0xdfe8f8, 40, false},
-    {0x000000, 0x24292e, 0x2d3339, 0x1e2226, 0x424b54, 0x4e5862, 0x39414a, 0x30363c, 0x6b737b,
-     0xb6bdc4, 0xe8ecf0, 0xffffff, 0x63bcff, 0x7ccaff, 0x4fadf5, 38, true},
+    unsigned color, top, end;
+} Surface;
+static const Surface surfaces[] = {
+    {LOOK_PANEL, 0x262b30, 0x171a1d},
+    {LOOK_TILE, 0x475059, 0x333a41},
+    {LOOK_ACCENT, 0x7ccaff, 0x4fadf5},
 };
-static const Finish *finish = finishes;
-
-bool look_open(void) {
-    return finish->open;
-}
-
-static unsigned tone(unsigned value) {
-    switch (value) {
-    case LOOK_BACK: return finish->back;
-    case LOOK_PANEL: return finish->panel;
-    case LOOK_TILE: return finish->tile;
-    case LOOK_TRACK: return finish->track;
-    case LOOK_OFF: return finish->off;
-    case LOOK_GRAY: return finish->gray;
-    case LOOK_LIGHT: return finish->light;
-    case LOOK_SAND: return finish->accent;
-    default: return value;
-    }
-}
 
 static lv_color_t rgb(unsigned value) {
-    return lv_color_hex(tone(value));
+    return lv_color_hex(value);
 }
 
 /* Depth, from the color a surface has at this moment: lit from above, with one
  * bright line along its top edge. */
 static void surface(lv_event_t *event) {
     lv_obj_t *object = lv_event_get_target(event);
+    if (lv_obj_get_height(object) < 40)
+        return;
     if (lv_event_get_code(event) == LV_EVENT_DRAW_PART_BEGIN) {
         lv_obj_draw_part_dsc_t *part = lv_event_get_draw_part_dsc(event);
-        if (part->part != LV_PART_MAIN || !part->rect_dsc || !finish->edge)
+        if (part->part != LV_PART_MAIN || !part->rect_dsc)
             return;
         lv_draw_rect_dsc_t *look = part->rect_dsc;
-        unsigned top = 0, end = 0;
-        if (look->bg_color.full == lv_color_hex(finish->panel).full)
-            top = finish->panel_top, end = finish->panel_end;
-        else if (look->bg_color.full == lv_color_hex(finish->tile).full)
-            top = finish->tile_top, end = finish->tile_end;
-        else if (look->bg_color.full == lv_color_hex(finish->accent).full)
-            top = finish->accent_top, end = finish->accent_end;
-        else
+        for (unsigned i = 0; i < sizeof(surfaces) / sizeof(surfaces[0]); i++) {
+            lv_color_t color = rgb(surfaces[i].color);
+            if (look->bg_color.full != color.full)
+                continue;
+            const lv_opa_t strength = GRADIENT * 255 / 100;
+            look->bg_grad.dir = LV_GRAD_DIR_VER;
+            look->bg_grad.stops_count = 2;
+            look->bg_grad.stops[0] =
+                (lv_gradient_stop_t){lv_color_mix(rgb(surfaces[i].top), color, strength), 0};
+            look->bg_grad.stops[1] =
+                (lv_gradient_stop_t){lv_color_mix(rgb(surfaces[i].end), color, strength), 255};
+            if (look->border_width && look->border_color.full == color.full)
+                look->border_opa = 0;
             return;
-        if (lv_obj_get_height(object) < 40)
-            return;
-        look->bg_grad.dir = LV_GRAD_DIR_VER;
-        look->bg_grad.stops_count = 2;
-        look->bg_grad.stops[0] = (lv_gradient_stop_t){lv_color_hex(top), 0};
-        look->bg_grad.stops[1] = (lv_gradient_stop_t){lv_color_hex(end), 255};
-        if (look->border_width && look->border_color.full == look->bg_color.full)
-            look->border_opa = 0;
+        }
         return;
     }
-    if (!finish->edge || lv_obj_get_height(object) < 40 ||
-        lv_obj_get_style_bg_opa(object, 0) < LV_OPA_50)
+    if (lv_obj_get_style_bg_opa(object, 0) < LV_OPA_50)
         return;
     lv_draw_rect_dsc_t line;
     lv_draw_rect_dsc_init(&line);
@@ -95,7 +72,7 @@ static void surface(lv_event_t *event) {
     line.border_width = 1;
     line.border_side = LV_BORDER_SIDE_TOP;
     line.border_color = lv_color_white();
-    line.border_opa = lv_obj_has_state(object, LV_STATE_DISABLED) ? finish->edge / 2 : finish->edge;
+    line.border_opa = lv_obj_has_state(object, LV_STATE_DISABLED) ? TOP_EDGE / 2 : TOP_EDGE;
     lv_area_t area;
     lv_obj_get_coords(object, &area);
     lv_draw_rect(lv_event_get_draw_ctx(event), &line, &area);
@@ -166,8 +143,8 @@ static const struct {
     {0xd9a520, LOOK_LIGHT}, /* The brush */
     {0xa9743a, LOOK_OFF},
     /* Now in progress. */
-    {0x74aaff, LOOK_SAND},
-    {0x5ba6ff, LOOK_SAND},
+    {0x74aaff, LOOK_ACCENT},
+    {0x5ba6ff, LOOK_ACCENT},
 };
 
 lv_color_t look_color(uint32_t original) {
@@ -190,15 +167,12 @@ lv_color_t look_named_color(lv_color_t given, const char *hex, const char *sourc
  * The other highlight colors stay available. */
 lv_color_t look_accent(const char *preference) {
     if (strlen(preference) != 7 || !strcmp(preference, "#3d8bfd"))
-        return rgb(LOOK_SAND);
+        return rgb(LOOK_ACCENT);
     return rgb(strtoul(preference + 1, NULL, 16));
 }
 
 void look_init(void) {
-    const char *wanted = getenv("LOOK_FINISH");
-    if (wanted && *wanted >= 'A' && *wanted <= 'C')
-        finish = &finishes[*wanted - 'A' + 1];
-    app.accent = rgb(LOOK_SAND);
+    app.accent = rgb(LOOK_ACCENT);
 }
 
 static bool light(lv_color_t color) {
@@ -265,11 +239,6 @@ const lv_font_t *look_font(const lv_font_t *font, const char *value, int width) 
 const char *look_image(const char *path) {
     static char other[1400];
     const char *name = strrchr(path, '/');
-    if (name && finish->edge && starts(name, "/look-printer")) {
-        snprintf(other, sizeof(other), "%.*s/%c%s", (int)(name - path), path,
-                 finish == &finishes[2] ? 'b' : 'n', name + 1);
-        return other;
-    }
     if (!name || !starts(name, "/status-"))
         return path;
     snprintf(other, sizeof(other), "%.*s/look-%s", (int)(name - path), path, name + 1);
@@ -361,11 +330,8 @@ static void fill(lv_obj_t *button, lv_color_t color) {
         recolor(lv_obj_get_child(button, i), rgb(light(color) ? LOOK_BACK : LOOK_LIGHT));
     if (light(color)) {
         /* Fading dark words on a light button would make them unreadable. */
-        lv_obj_set_style_opa(button, finish->edge ? 140 : LV_OPA_COVER, LV_STATE_DISABLED);
-        lv_obj_set_style_bg_color(button,
-                                  finish->edge ? rgb(LOOK_PANEL)
-                                               : lv_color_mix(color, rgb(LOOK_BACK), 140),
-                                  LV_STATE_DISABLED);
+        lv_obj_set_style_opa(button, 140, LV_STATE_DISABLED);
+        lv_obj_set_style_bg_color(button, rgb(LOOK_PANEL), LV_STATE_DISABLED);
     }
     lv_obj_set_style_bg_color(button, lv_color_mix(lv_color_white(), color, 90), LV_STATE_PRESSED);
     lv_obj_set_style_border_color(button, lv_color_mix(lv_color_white(), color, 90),
@@ -457,15 +423,13 @@ lv_obj_t *look_card(int x, int y, int width, int height) {
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(card, PLACED);
-    if (finish->open)
-        lv_obj_set_style_bg_opa(card, 0, 0);
     return card;
 }
 
 void look_symbol(lv_obj_t *parent, const char *name, int center_x, int center_y, int size,
                  unsigned color) {
     icon(parent, name, center_x - size / 2, center_y - size / 2, size,
-         color == LOOK_GRAY ? lv_color_hex(finish->icon) : rgb(color));
+         rgb(color == LOOK_GRAY ? LOOK_ICON : color));
 }
 
 lv_obj_t *look_text(lv_obj_t *parent, const char *value, int x, int y, int width,
@@ -640,7 +604,7 @@ void look_nav(void) {
     if (!app.nav)
         return;
     lv_obj_set_style_border_width(app.nav, 0, 0);
-    lv_obj_set_style_bg_color(app.nav, rgb(finish->edge ? LOOK_BACK : LOOK_PANEL), 0);
+    lv_obj_set_style_bg_color(app.nav, rgb(LOOK_BACK), 0);
     lv_obj_set_style_bg_opa(app.nav, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(app.screen, rgb(LOOK_BACK), 0);
     static const char *const names[] = {"nav-house", "nav-printer-3d", "nav-folder-open",

@@ -3,7 +3,6 @@
  *
  * Coordinates are screen pixels; see the grid in look.h. */
 #ifdef SCREEN_LOOK
-#include "../../assets/generated/look/printer.h"
 
 /* Labels that follow live values. look_reset() forgets them with the page. */
 static struct {
@@ -28,14 +27,9 @@ static lv_color_t spool_color(cJSON *record) {
 
 /* ---- Home ---- */
 
-/* The large picture. Without a box it stands in a pool of light. */
+/* The panel of the large picture. */
 static void home_hero(void) {
     look_card(GRID_LEFT, GRID_TOP, GRID_LEFT_WIDTH, 456);
-    if (!look_open())
-        return;
-    char path[1400];
-    snprintf(path, sizeof(path), "%s/look-glow.png", app.assets);
-    ui_image_fit(app.content, path, GRID_LEFT - 6, 0, 352, 480);
 }
 
 static void home_model(const char *path, const char *title, bool busy) {
@@ -70,13 +64,10 @@ static void home_printer(void) {
         }
         char source[1410];
         snprintf(path, sizeof(path), "%s/look-printer-spool-%d.png", app.assets, i + 1);
-        const char *drawing = look_image(path);
-        snprintf(source, sizeof(source), "A:%s", drawing);
+        snprintf(source, sizeof(source), "A:%s", path);
         lv_obj_t *mask = lv_img_create(app.content);
         lv_img_set_src(mask, source);
-        bool whole = drawing != path;
-        lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0) + (whole ? 0 : PRINTER_SPOOLS_X),
-                       lv_obj_get_style_y(base, 0) + (whole ? 0 : PRINTER_SPOOLS_Y));
+        lv_obj_set_pos(mask, lv_obj_get_style_x(base, 0), lv_obj_get_style_y(base, 0));
         /* A spool without a label is plain gray, an empty place is dark. */
         lv_color_t shade = !jbool(record, "loaded", false) ? lv_color_hex(LOOK_BACK)
                            : *jstr(record, "color", "")   ? printer_spool_colour(record)
@@ -128,21 +119,18 @@ static void home_ready(void) {
 }
 
 static void home_readings(int top, int height) {
-    bool open = look_open();
-    if (!open)
-        look_card(GRID_RIGHT, top, GRID_RIGHT_WIDTH, height);
-    int width = open ? 76 : GRID_RIGHT_WIDTH / 4, pitch = open ? 88 : width;
+    look_card(GRID_RIGHT, top, GRID_RIGHT_WIDTH, height);
+    const int width = GRID_RIGHT_WIDTH / 4;
     for (int i = 0; i < 4; i++) {
         cJSON *heater = i < 3 ? cJSON_GetArrayItem(J("heaters"), i) : NULL;
         char action[100] = "home_fans";
         if (i < 3)
             snprintf(action, sizeof(action), "temperature:%s", jstr(heater, "key", ""));
         bool usable = i == 3 || (heater && presentation_printer_ready());
-        lv_obj_t *reading = button(app.content, "", GRID_RIGHT + i * pitch, top, width, height,
+        lv_obj_t *reading = button(app.content, "", GRID_RIGHT + i * width, top, width, height,
                                    usable ? action : NULL, false);
         lv_obj_set_style_border_width(reading, 0, 0);
-        if (!open)
-            lv_obj_set_style_bg_opa(reading, 0, 0);
+        lv_obj_set_style_bg_opa(reading, 0, 0);
         const char *defaults[] = {"extruder", "heater_bed", "chamber"};
         const char *symbol =
             i == 3 ? "fan" : heater_icons[heater_kind(jstr(heater, "key", defaults[i]))];
@@ -558,7 +546,7 @@ static lv_obj_t *filament_card(cJSON *record, const char *slot, int x, int width
     const char *material = *kind          ? kind
                            : initializing ? ""
                            : external     ? ""
-                           : present      ? "Unknown"
+                           : present      ? "No label"
                                           : "Empty";
     const char *name = present && *kind ? color_name(hex) : "";
     int line = y + size + (roomy ? 10 : 4);
@@ -736,9 +724,11 @@ static bool filament_page(void) {
     int width = count > 1 ? (GRID_WIDTH - 12 * (count - 1)) / count : GRID_LEFT_WIDTH;
     int left = count > 1 ? GRID_LEFT : GRID_LEFT + (GRID_WIDTH - width) / 2;
     int top = boxes > 1 ? GRID_BODY + 72 : GRID_BODY;
+    /* Full width: the cards differ by at most one pixel. */
+    const int span = count > 1 ? GRID_WIDTH + 12 : width + 12;
     for (int i = 0; i < count; i++)
         filament_card(shown[i], i == count - 1 ? "E" : jstr(shown[i], "slot", ""),
-                      left + i * (width + 12), width, top, GRID_BODY + GRID_BODY_HEIGHT,
+                      left + i * span / count, (i + 1) * span / count - i * span / count - 12, top, GRID_BODY + GRID_BODY_HEIGHT,
                       initializing, fitted() ? NULL : "edit_slot");
     if (!fitted()) {
         /* Without a CFS, filament is loaded and unloaded by hand. */
@@ -1062,7 +1052,7 @@ static bool mapping_page(void) {
 
 /* ---- Hooks ---- */
 
-/* The default highlight is sand here, so its swatch and name say so. */
+/* The default highlight is light blue here, so its swatch and name say so. */
 static bool display_page(void) {
     int brightness[] = {25, 50, 75, 100};
     const char *labels[] = {"25%", "50%", "75%", "100%"};
@@ -1078,7 +1068,7 @@ static bool display_page(void) {
         cJSON_AddStringToObject(r, "value", colors[i]);
         actions[i] = encode(r);
         options[i] = (SettingsChoice){
-            .name = i ? color_name(colors[i]) : "Sand",
+            .name = i ? color_name(colors[i]) : "Light blue",
             .color = look_accent(colors[i]),
             .action = actions[i],
             .selected = !strcmp(jstr(app.data, "prefs.accent", colors[0]), colors[i])};

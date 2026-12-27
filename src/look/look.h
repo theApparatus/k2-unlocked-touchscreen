@@ -10,14 +10,15 @@
 struct StatusScreen;
 
 enum {
-    LOOK_BACK = 0x0f1113,
-    LOOK_PANEL = 0x1d2023,
-    LOOK_TILE = 0x343a40,
-    LOOK_TRACK = 0x3a4046,
-    LOOK_OFF = 0x7c848c,
-    LOOK_GRAY = 0xa3abb3,
-    LOOK_LIGHT = 0xf1f3f5,
-    LOOK_SAND = 0xebd3a4
+    LOOK_BACK = 0x050607,
+    LOOK_PANEL = 0x1c2024,
+    LOOK_TILE = 0x3b434b,
+    LOOK_TRACK = 0x32383f,
+    LOOK_OFF = 0x6b737b,
+    LOOK_GRAY = 0xb6bdc4, /* Second lines of text */
+    LOOK_ICON = 0xe4e8ec,
+    LOOK_LIGHT = 0xffffff,
+    LOOK_ACCENT = 0x63bcff
 };
 /* One grid for every page, in screen pixels: margins and gaps of 12, a left
  * block, a right block and a row of buttons at the bottom. */
@@ -40,7 +41,6 @@ enum {
  * filament, never pass through here. Files without any of those define
  * LOOK_FIXED_COLORS, so that colors chosen at run time count as fixed too. */
 lv_color_t look_color(uint32_t original);
-bool look_open(void);
 #ifdef LOOK_FIXED_COLORS
 #define lv_color_hex(value) look_color(value)
 #else
