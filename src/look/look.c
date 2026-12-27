@@ -918,6 +918,53 @@ static lv_obj_t *status_picture(const char *name, int x, int y, int width, int h
 }
 
 /* Klipper's own message is shown as it is, under a title that says what happened. */
+/* The name between two pieces of a message. */
+static bool named_between(const char *text, const char *before, const char *after, char *name,
+                          size_t size) {
+    const char *start = strstr(text, before);
+    const char *end = start ? strstr(start + strlen(before), after) : NULL;
+    if (!end)
+        return false;
+    start += strlen(before);
+    snprintf(name, size, "%.*s", (int)(end - start), start);
+    if (*name >= 'a' && *name <= 'z')
+        *name -= 'a' - 'A';
+    return *name;
+}
+
+bool look_known_fault(const char *detail, const char **title, const char **words) {
+    static char heading[80], shown[1400];
+    char fan[50];
+    const char *advice;
+    if (named_between(detail, "fan_feedback: ", " stalled — chamber heater emergency stop", fan,
+                      sizeof(fan)) ||
+        (strstr(detail, "turning off chamber heater") &&
+         named_between(detail, "STALL on ", " for ", fan, sizeof(fan)))) {
+        snprintf(heading, sizeof(heading), "%s stopped", fan);
+        advice = "The chamber heater needs this fan.\n"
+                 "1. Switch off the printer and let it cool.\n"
+                 "2. Check that the fan turns freely.\n"
+                 "3. Switch the printer on.";
+    } else if (strstr(detail, " not heating at expected rate") ||
+               strstr(detail, "ADC out of range")) {
+        snprintf(heading, sizeof(heading), "Heater fault");
+        advice = strstr(detail, "ADC out of range")
+                     ? "A temperature is outside its limits.\n"
+                       "1. Switch off the printer and let it cool.\n"
+                       "2. Then check the heater, its sensor and the wiring.\n"
+                       "3. Switch the printer on."
+                     : "A heater does not heat as expected.\n"
+                       "1. Switch off the printer and let it cool.\n"
+                       "2. Then check the heater, its sensor and the wiring.\n"
+                       "3. Switch the printer on.";
+    } else
+        return false;
+    snprintf(shown, sizeof(shown), "%s\n\nDetails\n%s", advice, detail);
+    *title = heading;
+    *words = shown;
+    return true;
+}
+
 const char *look_fault_title(const char *title, bool klipper, bool restart) {
     return restart                                           ? "Restart failed"
            : !klipper                                        ? title
@@ -950,7 +997,7 @@ static int status_words(lv_obj_t *area, const char *message, int width, bool ste
     const lv_font_t *title = fonts[smaller];
     const lv_font_t *body = steps ? fonts[smaller > 1 ? smaller + 1 : 3] : title;
     int y = 0;
-    bool first = true;
+    bool first = true, raw = false;
     while (copy && (line = strsep(&rest, "\n"))) {
         if (!*line) {
             y += first ? 0 : 10;
@@ -962,7 +1009,9 @@ static int status_words(lv_obj_t *area, const char *message, int width, bool ste
                 *line -= 'a' - 'A';
         }
         first = false;
-        bool step = steps && line[0] >= '1' && line[0] <= '9' && line[1] == '.' && line[2] == ' ';
+        raw |= steps && !strcmp(line, "Details"); /* The original text of a fault, last. */
+        bool step =
+            steps && !raw && line[0] >= '1' && line[0] <= '9' && line[1] == '.' && line[2] == ' ';
         int left = step || bullets ? 28 : 0;
         if (step) {
             char number[2] = {*line, 0};
@@ -976,8 +1025,11 @@ static int status_words(lv_obj_t *area, const char *message, int width, bool ste
             lv_obj_set_style_bg_color(dot, rgb(LOOK_GRAY), 0);
             lv_obj_set_style_border_width(dot, 0, 0);
         }
-        lv_obj_t *label =
-            text(area, line, left, y, width - left, steps && !step ? title : body, false);
+        lv_obj_t *label = text(area, line, left, y, width - left,
+                               raw              ? &font_ui_18
+                               : steps && !step ? title
+                                                : body,
+                               raw);
         lv_obj_update_layout(label);
         y += lv_obj_get_height(label) + (bullets ? 8 : 0);
     }

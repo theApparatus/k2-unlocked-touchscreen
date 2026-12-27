@@ -4,6 +4,6 @@
   "page": "mesh",
   "printer_image": "assets/demo-printer-combo.png",
   "actions": [
-    "mesh:delete:1"
+    "mesh:delete:PLA 60C"
   ]
 }

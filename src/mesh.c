@@ -12,8 +12,11 @@
 #define MESH_LIMIT 64
 static double yaw = .6, pitch = .65;
 static lv_point_t last_touch;
-static char selected_profile[128];
-static char preview_profile[128];
+/* An action carries the name of its map: the list can change while a finger is
+ * down, and a row number would then act on another map. */
+enum { PROFILE_NAME = 256, PROFILE_ACTION = PROFILE_NAME + 16 };
+static char selected_profile[PROFILE_NAME];
+static char preview_profile[PROFILE_NAME];
 static cJSON *preview_mesh;
 static lv_img_dsc_t *front_text;
 static int profile_scroll;
@@ -630,12 +633,11 @@ void mesh_view(void) {
     lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
     ui_hold_label_scroll(name, name);
     lv_obj_add_event_cb(name, name_event, LV_EVENT_ALL, NULL);
-    int shown_index = 0;
     cJSON *shown_item;
     cJSON_ArrayForEach(shown_item, J("status.bed_mesh.profiles")) {
         if (shown_item->string && !strcmp(shown_item->string, shown)) {
-            char action[48];
-            snprintf(action, sizeof(action), "mesh:rename:%d", shown_index);
+            char action[PROFILE_ACTION];
+            snprintf(action, sizeof(action), "mesh:rename:%s", shown_item->string);
             lv_obj_t *edit =
                 button_fixed(info, "", shown_loaded ? 200 : 148, 2, 52, 52, action, false);
             lv_obj_set_pos(edit, shown_loaded ? 200 : 148, 2);
@@ -644,7 +646,7 @@ void mesh_view(void) {
             lv_obj_set_style_border_width(edit, 0, 0);
             icon(edit, "pencil", 14, 14, 24, rgb(0xf0f3f7));
             if (!shown_loaded) {
-                snprintf(action, sizeof(action), "mesh:load:%d", shown_index);
+                snprintf(action, sizeof(action), "mesh:load:%s", shown_item->string);
                 lv_obj_t *load = button_fixed(info, "", 200, 2, 52, 52, action, false);
                 lv_obj_set_pos(load, 200, 2);
                 lv_obj_set_size(load, 52, 52);
@@ -654,7 +656,6 @@ void mesh_view(void) {
             }
             break;
         }
-        shown_index++;
     }
     if (valid) {
         char value[64];
@@ -690,8 +691,8 @@ void mesh_view(void) {
         bool selected = !strcmp(profile->string, shown);
         lv_obj_t *row = box(list, 0, index * 68, 232, 64, selected);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        char action[48];
-        snprintf(action, sizeof(action), "mesh:preview:%d", index);
+        char action[PROFILE_ACTION];
+        snprintf(action, sizeof(action), "mesh:preview:%s", profile->string);
         lv_obj_t *choose = box(row, 0, 0, 128, 64, false);
         lv_obj_set_user_data(choose, strdup(action));
         lv_obj_set_style_bg_opa(choose, 0, 0);
@@ -702,7 +703,7 @@ void mesh_view(void) {
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
         ui_hold_label_scroll(choose, label);
         lv_obj_add_event_cb(choose, name_event, LV_EVENT_ALL, NULL);
-        snprintf(action, sizeof(action), "mesh:load:%d", index);
+        snprintf(action, sizeof(action), "mesh:load:%s", profile->string);
         lv_obj_t *load = button_fixed(row, "", 128, 0, 52, 64, active ? NULL : action, false);
         lv_obj_set_style_bg_opa(load, 0, 0);
         lv_obj_set_style_border_width(load, 0, 0);
@@ -712,7 +713,7 @@ void mesh_view(void) {
             center(text(load, "Loaded", 0, 24, 52, &font_ui_14, false));
         } else
             icon(load, "circle-arrow-up", 12, 18, 28, rgb(0xf0f3f7));
-        snprintf(action, sizeof(action), "mesh:delete:%d", index);
+        snprintf(action, sizeof(action), "mesh:delete:%s", profile->string);
         lv_obj_t *remove = button_fixed(row, "icon:trash-2", 180, 0, 52, 64, action, false);
         lv_obj_set_style_bg_opa(remove, 0, 0);
         lv_obj_set_style_border_width(remove, 0, 0);
@@ -750,38 +751,32 @@ bool mesh_action(const char *a) {
         app.dirty = true;
         return true;
     }
-    const char *operation = NULL, *index_text = NULL;
+    const char *operation = NULL, *name = NULL;
     if (!strncmp(a, "mesh:preview:", 13)) {
-        char *end;
-        long index = strtol(a + 13, &end, 10);
-        cJSON *profile = !*end && index >= 0 && index <= 100000
-                             ? cJSON_GetArrayItem(J("status.bed_mesh.profiles"), (int)index)
-                             : NULL;
-        if (profile && profile->string) {
-            snprintf(preview_profile, sizeof(preview_profile), "%s", profile->string);
-            app.dirty = true;
-        }
-        return true;
-    }
-    if (!strncmp(a, "mesh:load:", 10)) {
+        operation = "preview";
+        name = a + 13;
+    } else if (!strncmp(a, "mesh:load:", 10)) {
         operation = "load";
-        index_text = a + 10;
+        name = a + 10;
     } else if (!strncmp(a, "mesh:rename:", 12)) {
         operation = "rename";
-        index_text = a + 12;
+        name = a + 12;
     } else if (!strncmp(a, "mesh:delete:", 12)) {
         operation = "delete";
-        index_text = a + 12;
+        name = a + 12;
     }
     if (operation) {
-        char *end;
-        long index = strtol(index_text, &end, 10);
-        if (*end || index < 0 || index > 100000)
+        if (!cJSON_GetObjectItemCaseSensitive(J("status.bed_mesh.profiles"), name)) {
+            app.dirty = true;
+            ui_notice("Bed map not found", "It was deleted or renamed.");
             return true;
-        cJSON *profile = cJSON_GetArrayItem(J("status.bed_mesh.profiles"), (int)index);
-        if (!profile || !profile->string)
+        }
+        if (!strcmp(operation, "preview")) {
+            snprintf(preview_profile, sizeof(preview_profile), "%s", name);
+            app.dirty = true;
             return true;
-        snprintf(selected_profile, sizeof(selected_profile), "%s", profile->string);
+        }
+        snprintf(selected_profile, sizeof(selected_profile), "%s", name);
         if (!strcmp(operation, "rename"))
             ui_keyboard("Rename mesh profile", "mesh_rename", selected_profile);
         else if (!strcmp(operation, "delete"))

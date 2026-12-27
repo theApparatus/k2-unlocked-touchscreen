@@ -335,6 +335,38 @@ bool look_choices(lv_obj_t *parent, int y, const char *title, const SettingsChoi
 
 /* ---- Tiles at the bottom and buttons of a dialog ---- */
 
+/* The message of the open dialog, and how high all of its text is. */
+static struct {
+    lv_obj_t *frame, *area;
+    int words;
+} modal_text;
+
+/* The labels are too long for one row: one answer per line, below a message
+ * that scrolls in the room that is left. */
+static void stack_answers(lv_obj_t *frame, lv_obj_t **answers, int count) {
+    enum { GAP = 8 }; /* With the touch margin that makes 76 pixels each. */
+    const int top = 76, width = lv_obj_get_style_width(frame, 0) - 2 * MARGIN;
+    const int below = 12 + count * (DIALOG_BUTTON + GAP) - GAP + MARGIN;
+    int words = LV_MIN(modal_text.words, HEIGHT - 2 * MARGIN - top - below);
+    int height = LV_MAX(230, top + words + below);
+    lv_obj_set_height(modal_text.area, words);
+    lv_obj_set_height(frame, height);
+    lv_obj_set_y(frame, (HEIGHT - height) / 2);
+    for (int i = 0; i < count; i++) {
+        lv_obj_t *label = lv_obj_get_child(answers[i], 0);
+        lv_obj_set_pos(answers[i], MARGIN,
+                       height - MARGIN - (count - i) * (DIALOG_BUTTON + GAP) + GAP);
+        lv_obj_set_width(answers[i], width);
+        lv_obj_set_ext_click_area(answers[i], GAP / 2);
+        const char *text = lv_label_get_text(label);
+        lv_obj_set_style_text_font(label, look_fitting(text, width - 32, 22), 0);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(label, width - 32);
+        lv_obj_align(label, LV_ALIGN_CENTER, 0, 0);
+    }
+    lv_obj_update_layout(frame);
+}
+
 static void place_row(lv_obj_t *parent) {
     lv_obj_t *shown[8];
     int count = 0;
@@ -355,6 +387,14 @@ static void place_row(lv_obj_t *parent) {
         return;
     }
     int total = lv_obj_get_style_width(parent, 0) - 2 * MARGIN - (count - 1) * GRID_GAP;
+    int least = 0;
+    for (int i = 0; i < count; i++)
+        least += width_of(lv_label_get_text(lv_obj_get_child(shown[i], 0)), &font_ui_18) + 16 +
+                 (lv_obj_get_child_cnt(shown[i]) > 1 ? ANSWER_ICON : 0);
+    if (least > total && modal_text.frame == parent && parent == app.body) {
+        stack_answers(parent, shown, count);
+        return;
+    }
     int wanted[8], sum = 0;
     for (int i = 0; i < count; i++) {
         const char *words = lv_label_get_text(lv_obj_get_child(shown[i], 0));
@@ -363,6 +403,14 @@ static void place_row(lv_obj_t *parent) {
         wanted[i] =
             LV_MAX(width_of(words, &font_ui_22) + symbol + 40, total / LV_MAX(count, 2) * 7 / 10);
         sum += wanted[i];
+    }
+    if (sum > total) { /* All labels fit when each one gets what it needs at the smallest size. */
+        sum = 0;
+        for (int i = 0; i < count; i++) {
+            wanted[i] = width_of(lv_label_get_text(lv_obj_get_child(shown[i], 0)), &font_ui_18) +
+                        16 + (lv_obj_get_child_cnt(shown[i]) > 1 ? ANSWER_ICON : 0);
+            sum += wanted[i];
+        }
     }
     int spare = count == 1 ? 0 : (total - sum) / LV_MAX(count, 1);
     int x =
@@ -561,11 +609,16 @@ bool look_empty(lv_obj_t *list, const char *words) {
 
 /* The title asks, both answers say what they do. "loses" is the icon of an
  * answer that cannot be undone. The text and the command stay the original's. */
+/* This answer only closes the question: a paused print stays paused. */
+const char *look_keep(void) {
+    return app.paused ? "Keep paused" : "Keep printing";
+}
+
 void look_confirm(const char *kind, const char *command) {
     static const struct {
         const char *kind, *title, *stay, *go, *loses;
     } questions[] = {
-        {"cancel", "Stop this print?", "Keep printing", "Stop print", "square"},
+        {"cancel", "Stop this print?", NULL, "Stop print", "square"},
         {"motors", "Turn motors off?", NULL, "Motors off", "motor-off"},
         {"slot_clear", NULL, NULL, NULL, "restart"},
         {"delete", NULL, NULL, "Delete", "trash-2"},
@@ -592,7 +645,9 @@ void look_confirm(const char *kind, const char *command) {
     for (unsigned i = 0; i < sizeof(questions) / sizeof(questions[0]); i++) {
         if (!same(kind, questions[i].kind))
             continue;
-        const char *title = questions[i].title;
+        const char *title = questions[i].title, *stay = questions[i].stay;
+        if (same(kind, "cancel"))
+            stay = look_keep();
         char named[160];
         if (same(kind, "wifi_join")) {
             snprintf(named, sizeof(named), "Join \"%s\"?", jstr(request, "ssid", ""));
@@ -611,7 +666,7 @@ void look_confirm(const char *kind, const char *command) {
             if (same(action, "confirmed"))
                 go = answer;
             const char *words = same(action, "confirmed") ? questions[i].go
-                                : same(action, "close")   ? questions[i].stay
+                                : same(action, "close")   ? stay
                                                           : NULL;
             if (words)
                 lv_label_set_text(lv_obj_get_child(answer, 0), words);
@@ -692,7 +747,7 @@ static const char *dialog_icon(const char *title, bool critical) {
     for (unsigned i = 0; i < sizeof(subjects) / sizeof(subjects[0]); i++)
         if (strstr(title, subjects[i][0]))
             return subjects[i][1];
-    static const char *const problems[] = {"fail", "stopped", "rror",        "navailable",
+    static const char *const problems[] = {"fail", "stopped", "rror",        "navailable", " fault",
                                            "not ", "nvalid",  "ut of range", "attention"};
     for (unsigned i = 0; i < sizeof(problems) / sizeof(problems[0]); i++)
         if (strstr(title, problems[i]))
@@ -712,6 +767,7 @@ void look_modal(lv_obj_t *frame, lv_obj_t *label, const char *title, bool critic
     int width = lv_obj_get_style_width(frame, 0);
     if (width == WIDTH) /* A keyboard, which places everything itself. */
         return;
+    modal_text.frame = NULL;
     spare_line = same(title, "Update firmware?");
     look_symbol(frame, dialog_icon(title, critical), 40, 40, 34, LOOK_GRAY);
     /* The widest dialogs put a way back in the place of the icon. */
@@ -812,6 +868,9 @@ bool look_modal_message(const char *message) {
     lv_obj_set_scroll_dir(area, LV_DIR_VER);
     look_scroll(area);
     text(area, message, 0, 0, width, fonts[size], false);
+    modal_text.frame = frame;
+    modal_text.area = area;
+    modal_text.words = height_of(message, fonts[size], width);
     free(shown);
     return true;
 }

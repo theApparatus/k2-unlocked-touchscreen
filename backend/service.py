@@ -147,6 +147,17 @@ PRESENTATION_OBJECTS = {
 PREVIEW_SIZE = (446, 376)
 RELEASE_WAIT = 600.0
 RELEASE_CLEAR = 2.0
+# The driver asks to pull "at the printhead". It has switched the extruder motor
+# off by then, so its gears let go. The tube on top comes off with its ring held
+# down, and the filament can be held there, far from the nozzle.
+DRIVER_PULL = "While it is hot, pull the filament out at the printhead."
+PULL_CARE = "The nozzle is hot: don't touch it or the end of the filament. Start before it cools."
+PULL_STEPS = (
+    "Pull off the front cover of the printhead. On top, press the ring down and pull the tube out.",
+    "Hold the filament above the printhead and pull it up.",
+)
+PULL_REST = "Let go. The CFS pulls the rest back by itself. If not, tap Pull the rest."
+PULL_END = "Put the tube and the cover back."
 TIMER_CHOICES = {"idle": (0, 900, 1800, 3600, 86400)}
 PREFERENCE_LABELS = {
     "brightness": "Brightness",
@@ -171,6 +182,19 @@ HARDWARE_SETTING_LABELS = {
     "dxc2": "DXC2 extruder",
     "micro_swiss": "Micro Swiss FlowTech",
 }
+
+
+def safe_pull(message, by_hand):
+    """Say where to hold the filament and what is hot, in place of the driver's one line."""
+    found, *steps = message.split("\n")
+    steps = [step.partition(". ")[2] or step for step in steps]
+    if by_hand:  # The CFS finishes this without Unload.
+        steps = steps[:1] + [PULL_REST]
+    if steps and steps[0].startswith(DRIVER_PULL):
+        found += steps[0][len(DRIVER_PULL):] + "\n" + PULL_CARE
+        steps = [*PULL_STEPS, *steps[1:]]
+        steps.insert(3 if by_hand else 2, PULL_END)
+    return "\n".join([found, *(f"{number}. {step}" for number, step in enumerate(steps, 1))])
 
 
 class Service:
@@ -2229,13 +2253,13 @@ class Service:
 
     def release_finished(self, result):
         """Show what the driver found, since the sensors decide the next step."""
-        if not result.get("pull_by_hand"):
-            self.event("Release filament finished", result["message"], modal=True)
+        by_hand = result.get("pull_by_hand")
+        message = safe_pull(result["message"], by_hand)
+        if not by_hand:
+            self.event("Release filament finished", message, modal=True)
             return
-        found = result["message"].split("\n")[:2]
-        steps = found + ["2. The CFS then pulls the rest back by itself. If not, tap Pull the rest."]
         with self.lock:
-            notice = self.event("Pull the filament out", "\n".join(steps), modal=True)
+            notice = self.event("Pull the filament out", message, modal=True)
             if notice is None:
                 return
             notice["release_rest"] = True

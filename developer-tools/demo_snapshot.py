@@ -16,6 +16,7 @@ import action_policy
 import firmware_updates
 import model
 import parts
+import service as backend
 from service import Service
 
 
@@ -458,9 +459,8 @@ def preview_scenario(name="idle", printing=False):
             {
                 "id": 1,
                 "title": "Pull the filament out",
-                "detail": "The printhead sensor still sees filament.\n"
-                "1. While it is hot, pull the filament out at the printhead.\n"
-                "2. The CFS then pulls the rest back by itself. If not, tap Pull the rest.",
+                "detail": backend.safe_pull(
+                    "The printhead sensor still sees filament.\n1. " + backend.DRIVER_PULL, True),
                 "fault": False,
                 "release_rest": True,
             }

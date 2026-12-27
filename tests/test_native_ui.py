@@ -2468,17 +2468,17 @@ while True:
   sys.path.insert(0,str(ROOT/'developer-tools'))
   import demo_snapshot
   data=demo_snapshot.preview_case('mesh')
-  items,commands=self.render('mesh',['mesh:load:1'],data)
+  items,commands=self.render('mesh',['mesh:load:PLA 60C'],data)
   self.assertEqual(commands,[{'action':'mesh_profile','operation':'load','name':'PLA 60C','confirm':True}])
-  self.assertTrue(any(i['action']=='mesh:rename:1' for i in items))
-  self.assertFalse(any(i['action']=='mesh:load:1' for i in items))
-  items,commands=self.render('mesh',['mesh:delete:1','close'],data)
+  self.assertTrue(any(i['action']=='mesh:rename:PLA 60C' for i in items))
+  self.assertFalse(any(i['action']=='mesh:load:PLA 60C' for i in items))
+  items,commands=self.render('mesh',['mesh:delete:PLA 60C','close'],data)
   self.assertEqual(commands,[])
-  items,commands=self.render('mesh',['mesh:delete:1','confirmed'],data)
+  items,commands=self.render('mesh',['mesh:delete:PLA 60C','confirmed'],data)
   self.assertEqual(commands,[{'action':'mesh_profile','operation':'delete','name':'PLA 60C','confirm':True}])
   self.assertEqual(len([i for i in items if i['action'].startswith(at('mesh:delete:','mesh:preview:'))]),2)
   data=demo_snapshot.preview_case('mesh-printing')
-  items,commands=self.render('mesh',['mesh:save','mesh:load:1','mesh:delete:1','confirmed'],data)
+  items,commands=self.render('mesh',['mesh:save','mesh:load:PLA 60C','mesh:delete:PLA 60C','confirmed'],data)
   self.assertEqual(commands,[])
   self.assertTrue(all(not i['enabled'] for i in items if i['action'].startswith('mesh:') and not i['action'].startswith('mesh:preview:')))
 
@@ -2487,10 +2487,10 @@ while True:
   sys.path.insert(0,str(ROOT/'developer-tools'))
   import demo_snapshot
   for case in ('mesh-unloaded','mesh-printing'):
-   items,commands=self.render('mesh',['mesh:preview:1'],demo_snapshot.preview_case(case))
+   items,commands=self.render('mesh',['mesh:preview:PLA 60C'],demo_snapshot.preview_case(case))
    self.assertEqual(commands,[])
    self.assertTrue(any(i['action']=='mesh_reset' for i in items))
-   self.assertTrue(any(i['action']=='mesh:rename:1' for i in items))
+   self.assertTrue(any(i['action']=='mesh:rename:PLA 60C' for i in items))
 
  def test_mesh_profile_name_selects_preview_and_moves_rename_to_header(self):
   import sys
@@ -2500,16 +2500,16 @@ while True:
   self.assertEqual(commands,[])
   edits=[i for i in items if i['action'].startswith('mesh:rename:')]
   self.assertEqual(len(edits),1)
-  self.assertEqual(edits[0]['action'],'mesh:rename:1')
+  self.assertEqual(edits[0]['action'],'mesh:rename:PLA 60C')
   self.assertLess(edits[0]['rect'][1],150)
-  self.assert_rect(items,'mesh:preview:1',at([530,327,128,64],[512,184,264,84]))
-  loads=[i for i in items if i['action']=='mesh:load:1']
+  self.assert_rect(items,'mesh:preview:PLA 60C',at([530,327,128,64],[512,184,264,84]))
+  loads=[i for i in items if i['action']=='mesh:load:PLA 60C']
   places=at([[717,90,52,52],[658,327,52,64]],[[624,376,76,92]])
   self.assertEqual(len(loads),len(places))
   for item,want in zip(loads,places):
    for got,expected in zip(item['rect'],want): self.assertLessEqual(abs(got-expected),1)
   self.assertEqual(edits[0]['rect'][1:],at([loads[0]['rect'][1],52,52],[88,76,64]))
-  self.assert_rect(items,'mesh:delete:1',at([710,327,52,64],[536,376,76,92]))
+  self.assert_rect(items,'mesh:delete:PLA 60C',at([710,327,52,64],[536,376,76,92]))
 
  def test_mesh_selection_changes_rendered_surface_without_loading(self):
   import sys
@@ -2518,11 +2518,12 @@ while True:
   import demo_snapshot
   data=demo_snapshot.preview_case('mesh')
   pictures=[]
-  for index,y in enumerate(at((290,350,420),(130,226,322))):
+  names=list(data['status']['bed_mesh']['profiles'])
+  for name,y in zip(names,at((290,350,420),(130,226,322))):
    items,commands=self.render('mesh',[{'tap':[580,y]}],data)
    self.assertEqual(commands,[])
    self.assertFalse(any(i['action']=='mesh:save' for i in items))
-   self.assertEqual([i['action'] for i in items if i['action'].startswith('mesh:rename:')],['mesh:rename:'+str(index)])
+   self.assertEqual([i['action'] for i in items if i['action'].startswith('mesh:rename:')],['mesh:rename:'+name])
    with Image.open(self.path/'screen.ppm') as picture:
     pictures.append(picture.crop(at((110,96,500,366),(102,142,494,358))).tobytes())
    rows=[i['rect'] for i in items if i['action'].startswith('mesh:preview:')]
@@ -2564,7 +2565,7 @@ while True:
            {'advance_ms':1000},{'queue_touch':point+[False]}]
   items,commands=self.render('mesh',actions,demo_snapshot.preview_case('mesh'))
   self.assertEqual(commands,[])
-  self.assertEqual([i['action'] for i in items if i['action'].startswith('mesh:rename:')],['mesh:rename:0'])
+  self.assertEqual([i['action'] for i in items if i['action'].startswith('mesh:rename:')],['mesh:rename:Demo bed'])
 
  def test_mesh_rotation_stops_at_upright_limits(self):
   import sys

@@ -18,17 +18,16 @@ static lv_obj_t *look_mesh_key(lv_obj_t *parent, const char *symbol, const char 
 /* Name of the map on view, with what can be done to it. */
 static void look_mesh_title(lv_obj_t *card, const char *shown, bool valid) {
     bool loaded = !strcmp(shown, S("status.bed_mesh.profile_name"));
-    int index = 0, right = MAP_WIDTH - 4;
+    int right = MAP_WIDTH - 4;
     cJSON *profile;
     cJSON_ArrayForEach(profile, J("status.bed_mesh.profiles")) {
         if (profile->string && !strcmp(profile->string, shown)) {
-            char action[48];
-            snprintf(action, sizeof(action), "mesh:rename:%d", index);
+            char action[PROFILE_ACTION];
+            snprintf(action, sizeof(action), "mesh:rename:%s", profile->string);
             right -= KEY;
             look_mesh_key(card, "pencil", action, right, 0, KEY, 64, NULL);
             break;
         }
-        index++;
     }
     char words[180];
     snprintf(words, sizeof(words), "%s%s",
@@ -63,8 +62,8 @@ static void look_mesh_profiles(const char *shown) {
             lv_obj_set_style_outline_pad(row, -3, 0);
             lv_obj_set_style_outline_color(row, lv_color_hex(LOOK_LIGHT), 0);
         }
-        char action[48];
-        snprintf(action, sizeof(action), "mesh:preview:%d", index);
+        char action[PROFILE_ACTION];
+        snprintf(action, sizeof(action), "mesh:preview:%s", profile->string);
         const int name_width = SIDE_WIDTH - 12;
         lv_obj_t *choose = box(row, 0, 0, name_width, LOOK_ROW, false);
         lv_obj_add_flag(choose, LV_OBJ_FLAG_CLICKABLE);
@@ -91,16 +90,14 @@ static void look_mesh_profiles(const char *shown) {
 
 /* For the map on view, so that every row only has to be tapped to choose it. */
 static void look_mesh_tiles(const char *shown, const char *probe, bool valid) {
-    char load[48] = "", delete[48] = "";
-    int index = 0;
+    char load[PROFILE_ACTION] = "", delete[PROFILE_ACTION] = "";
     cJSON *profile;
     cJSON_ArrayForEach(profile, J("status.bed_mesh.profiles")) {
         if (profile->string && !strcmp(profile->string, shown)) {
             if (strcmp(shown, S("status.bed_mesh.profile_name")))
-                snprintf(load, sizeof(load), "mesh:load:%d", index);
-            snprintf(delete, sizeof(delete), "mesh:delete:%d", index);
+                snprintf(load, sizeof(load), "mesh:load:%s", profile->string);
+            snprintf(delete, sizeof(delete), "mesh:delete:%s", profile->string);
         }
-        index++;
     }
     look_action("trash-2", "Delete", 3, 1, *delete ? delete : NULL, TILE_PLAIN);
     look_action("check", "Load", 2, 1, *load ? load : NULL, TILE_MAIN);

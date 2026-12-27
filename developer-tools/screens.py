@@ -82,7 +82,8 @@ ADVANCE = "first_run:calibration_advance"
 EVENTS = {"events": [
     {"id": 40 + i, "title": title, "detail": detail, "time": 1700000000 + i * 300, "fault": fault}
     for i, (title, detail, fault) in enumerate((
-        ("Preheating", "", False), ("Printer error", "Heater fault\nInspect the heater wiring.", True),
+        ("Preheating", "", False), ("Printer error", "Heater extruder not heating at expected rate\nSee the 'verify_heater' section in docs/Config_Reference.md\n"
+         "for the parameters that control this check.", True),
         ("USB drive connected", "", False), ("Loading filament", "", False),
         ("Klipper error", "No trigger on probe after full movement", True),
         ("Waiting for the heated bed and chamber to cool to the temperatures required by the next print", "",
@@ -148,7 +149,7 @@ add("Printer", "Calibrate, with bed screws", page="calibration", bed=True)
 add("Printer", "Calibrate, busy", "calibrating", "calibration")
 add("Printer", "Calibrate, during a print", "printing", "calibration")
 add("Printer", "Bed map", "mesh")
-add("Printer", "Bed map, saved map on view", "mesh", do=["mesh:preview:1"])
+add("Printer", "Bed map, saved map on view", "mesh", do=["mesh:preview:PLA 60C"])
 add("Printer", "Bed map, with a bump", "mesh-bump")
 add("Printer", "Bed map, flat bed", "mesh-flat")
 add("Printer", "Bed map, none loaded", "mesh-unloaded")
@@ -314,6 +315,10 @@ add(D, "Bed blocked", page="bed_debris", change={"status/bed_inspection": {"bloc
 add(D, "Question from the printer", "printing", "home", change=prompt(
     "Filament runout", "Load filament, then continue.",
     [{"label": word, "script": word} for word in ("Load", "Purge more", "Retry", "Resume")]))
+add(D, "Question from the printer, long answers", "printing", "home", change=prompt(
+    "Filament runout", "Load filament, then continue.", [{"label": word, "script": "RESUME"} for word in (
+        "Load the next spool and purge until the old color is completely gone",
+        "Purge more", "Retry the last filament change from the beginning", "Stop")]))
 add(D, "Question from the printer, being answered", "printing", "home", change=prompt(
     "Filament runout", "Load filament, then continue.", [{"label": "Resume", "script": "RESUME"}], busy=True))
 
@@ -495,7 +500,7 @@ add(K, "Wi-Fi password, numbers", page="networks", do=[NETWORK, "key_symbols"])
 add(K, "Wi-Fi password, more symbols", page="networks", do=[NETWORK, "key_symbols", "key_more"])
 add(K, "Wi-Fi password, shown", page="networks", do=[NETWORK, *("key:" + c for c in "Demopass"), "key_eye"])
 add(K, "Color code", page="filament", do=["edit_slot", "route:colors", "color_hex"])
-add(K, "Name of a bed map", "mesh", do=["mesh:rename:0"])
+add(K, "Name of a bed map", "mesh", do=["mesh:rename:Demo bed"])
 
 # ---- First setup ----
 W = "First setup"

@@ -145,8 +145,7 @@ class StateTests(unittest.TestCase):
         head = (170, 16, 780, 72)
         titles = {name: screens.draw(screen("Problems", name), BUILDS).crop(head).tobytes() for name in (
             "Printer stopped, motor, with a place", "Printer stopped, fan", "Restart failed", "Cable fault")}
-        self.assertEqual(titles["Printer stopped, fan"], titles["Printer stopped, motor, with a place"])
-        self.assertEqual(len(set(titles.values())), 3)
+        self.assertEqual(len(set(titles.values())), 4)  # The fan is named in its title.
 
     def test_words_of_a_locked_main_button_can_be_read(self):
         for case, page, change in (("file-reading", "file", None), ("printing", "file", None)):

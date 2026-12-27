@@ -4843,9 +4843,11 @@ void views_overlay(void) {
     }
     if (*error && strcmp(error, app.last_fault) && app.connected) {
         snprintf(app.last_fault, sizeof(app.last_fault), "%s", error);
-        modal_frame("Printer stopped", 120, 60, 560, 360, true);
+        const char *title = "Printer stopped", *words = error;
+        (void)look_known_fault(error, &title, &words);
+        modal_frame(title, 120, 60, 560, 360, true);
         app.printer_fault_open = true;
-        modal_message(error);
+        modal_message(words);
         button(app.body, "OK", 160, 282, 240, 60, "error_ack", true);
         return;
     }

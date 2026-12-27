@@ -901,8 +901,10 @@ void modal_message(const char *message) {
         label, strstr(message, "\n1. ") ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
 }
 void ui_notice(const char *title, const char *message) {
+    const char *words = message;
+    (void)look_known_fault(message, &title, &words);
     modal_frame(title, 120, 60, 560, 360, true);
-    modal_message(message);
+    modal_message(words);
     bool located =
         location_button(app.body, "Show me where", location_of_message(message), 30, 280, 240, 60);
     button(app.body, "OK", located ? 290 : 160, 282, 240, 56, "close", true);
@@ -2228,6 +2230,8 @@ static void printer_status_view(const PresentationPolicy *policy) {
             .primary_label = "Restart firmware",
             .primary_action = "restart:firmware",
         };
+        /* The check comes first, so restarting is not the main button. */
+        screen.no_main_button = look_known_fault(detail, &screen.title, &screen.detail);
         status_screen_render(&screen);
     } else if (look_header("Printer status")) {
         look_waiting(policy->title, detail);

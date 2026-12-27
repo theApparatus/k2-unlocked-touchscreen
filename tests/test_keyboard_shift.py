@@ -143,7 +143,7 @@ class KeyboardShift(unittest.TestCase):
 
     def test_every_keyboard_has_it(self):
         mesh = preview_case("mesh")
-        self.assertTrue(self.keyboard(SHIFT, SHIFT, page="mesh", first="mesh:rename:0", data=mesh))
+        self.assertTrue(self.keyboard(SHIFT, SHIFT, page="mesh", first="mesh:rename:Demo bed", data=mesh))
         setup = copy.deepcopy(self.data)
         setup["first_run"].update(required=True, live_fixture=True)
         self.assertTrue(self.keyboard(WIFI, SHIFT, SHIFT, page="first_run", first="first_run:start",

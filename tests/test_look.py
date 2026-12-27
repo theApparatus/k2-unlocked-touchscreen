@@ -258,11 +258,10 @@ class Look(unittest.TestCase):
         data = preview_case("mesh")
         profiles, loaded = data["status"]["bed_mesh"]["profiles"], data["status"]["bed_mesh"]["profile_name"]
         self.assertGreater(len(profiles), 2)
-        for index, name in enumerate(sorted(profiles)):
-            index = list(profiles).index(name)
-            found = controls(render("mesh", data, [f"mesh:preview:{index}"])[0])
-            self.assertTrue(found[f"mesh:delete:{index}"])
-            self.assertEqual(found.get(f"mesh:load:{index}", False), name != loaded)
+        for name in profiles:
+            found = controls(render("mesh", data, [f"mesh:preview:{name}"])[0])
+            self.assertTrue(found[f"mesh:delete:{name}"])
+            self.assertEqual(found.get(f"mesh:load:{name}", False), name != loaded)
 
     @unittest.skipUnless(NEW_LOOK, "For the new look")
     def test_a_double_tap_never_answers_a_question(self):
@@ -270,13 +269,13 @@ class Look(unittest.TestCase):
         steps = {"cancel_print", "failed_print_cancel", "motor_toggle", "usb_format", "bridge_delete", "reset_spool",
                  "cancel_edit", "restart:klipper", "restart:firmware", "system_reboot", "update_install", "exclude",
                  "first_run:skip", "calibrate:tilt", "calibrate:save", "load", "release", "unload",
-                 "boot_select:creality", "mesh:delete:0", "file_delete"}
+                 "boot_select:creality", "mesh:delete:Demo bed", "file_delete"}
         answers = ("confirmed", "update_confirm", "skip_confirm", "first_run:skip_confirm")
         seen = set()
         # Some lists start with a step that is not on the page: reach these questions by touch.
         reached = [dict(name=page + " " + do[-1], case=case, page=page, do=do, change={}, bed=False)
                    for case, page, do in (
-                       ("mesh", "mesh", ["mesh:delete:0"]), ("mesh", "mesh", ["mesh:rename:0", "key_done"]),
+                       ("mesh", "mesh", ["mesh:delete:Demo bed"]), ("mesh", "mesh", ["mesh:rename:Demo bed", "key_done"]),
                        ("idle", "file", ['file_delete:{"action":"file","path":"Demo print.gcode"}']),
                        ("idle", "recordings",
                         ['file_delete:{"action":"delete_recording","path":"Storage tray.mp4"}']))]
